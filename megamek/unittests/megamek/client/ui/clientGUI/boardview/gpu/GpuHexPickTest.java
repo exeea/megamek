@@ -23,6 +23,7 @@ import java.awt.Component;
 import java.awt.GraphicsEnvironment;
 import java.awt.Window;
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -122,7 +123,12 @@ class GpuHexPickTest {
                 // The HUD's Done key.
                 game.source().players().endPick(true);
                 assertNull(pick(game), "Done ends the pick");
-                assertEquals(legacy2D, List.copyOf(game.sent()), "the Legacy 2D picker's order and toasts");
+                // Over the HUD the pick's chip shows the picked hexes, so the Legacy 2D picker's toasts for them stay out.
+                List<String> expected = new ArrayList<>(legacy2D);
+                expected.removeAll(List.of(
+                      "toast: " + Messages.getString("BotCommandPanel.HexPicker.hexAdded", FIRST.getBoardNum(), 1),
+                      "toast: " + Messages.getString("BotCommandPanel.HexPicker.hexAdded", SECOND.getBoardNum(), 2)));
+                assertEquals(expected, List.copyOf(game.sent()), "the Legacy 2D picker's order and closing toast");
                 assertTrue(game.view().getWeaponRanges().isEmpty(), "the highlights go with the pick");
             } finally {
                 dismiss();

@@ -67,8 +67,12 @@ import org.lwjgl.opengl.GL31;
  */
 final class GpuMaterialCache {
     private static final MMLogger LOGGER = MMLogger.create(GpuMaterialCache.class);
-    /** {@code -Dmegamek.gpu.materialCache=false} keeps every top on its own program (the split stays). */
-    static final boolean ENABLED = !"false".equals(System.getProperty("megamek.gpu.materialCache"));
+    /**
+     * {@code -Dmegamek.gpu.materialCache=false} keeps every top on its own program (the split stays). With the terrain
+     * field the cache is never made (no pages, framebuffers, programs or fill): its ground draws directly.
+     */
+    static final boolean ENABLED = !"false".equals(System.getProperty("megamek.gpu.materialCache"))
+          && !TerrainField.ON;
     /** {@code -Dmegamek.gpu.materialCacheSplit=false} builds no cache tops at all, as before the cache. */
     static final boolean SPLIT = !"false".equals(System.getProperty("megamek.gpu.materialCacheSplit"));
     private static final String TOP = "#cacheTop";
@@ -131,8 +135,6 @@ final class GpuMaterialCache {
     private static final int SPARES = 8;
     /** Frames a changed scene size must hold before the storage follows it. */
     private static final int SETTLE_FRAMES = 30;
-    /** Reconsider a driver limit only after this many unchanged, settled frames with insufficient capacity. */
-    private static final int MEMORY_RECHECK_FRAMES = 300;
     /** The base tiles' texel, metres: the close view's pixel, whose material every page holds averaged. */
     static final float CLOSE_PIXEL = Float.parseFloat(System.getProperty("megamek.gpu.materialCacheClosePixel", ".1"));
     /**
@@ -192,8 +194,8 @@ final class GpuMaterialCache {
           int level, int requested, int admitted, int wallsOutside,
           int topChunks, int cachedTopChunks, int wallChunks, int cachedWallChunks, String capacityReason) { }
 
-    /** A driver budget is half its currently free memory; fixed budgets never grow through reassessment. */
-    record Budget(long bytes, String source, boolean dynamic) { }
+    /** Page memory and where it came from: half the driver's free memory, a configured budget or the default. */
+    record Budget(long bytes, String source) { }
 
     /** A page of any level, hashed as the page cache keys it: a record's own hash repeats along nearby rows. */
     private record PageKey(int at, int x, int y) {
@@ -215,6 +217,10 @@ final class GpuMaterialCache {
     private final int[] coarseTargets = new int[FORMATS.length];
     private ShaderProgram means, sharpen;
     private boolean active, usable = true, enabled = ENABLED, prewarmed = true, hasWalls;
+    /** Whether the last load had cache tops (allocate): the switch turned on again allocates for them. */
+    private boolean haveTops;
+    /** The loading stage's close-up probe: nothing fills meanwhile, nothing is freed. */
+    private boolean paused;
     private long prewarmStarted;
     /** Render-thread diagnostic only; never persisted or baked into the cached material. */
     private boolean debug;
@@ -228,8 +234,10 @@ final class GpuMaterialCache {
     private long limit = -1;
     private final Supplier<Budget> budgets;
     private Budget memoryBudget;
-    private int arrayLimit, demand, shortfallFrames, retainedCapacity;
+    private int arrayLimit, demand, retainedCapacity;
     private long framePixels;
+    /** The render size (pixels) the pool was last sized for: it is sized again only when that changes. */
+    private long poolPixels;
     private String limitReason = "Not allocated", capacityReason = "Not allocated";
     // A scene size the storage does not fit yet, and the frames it has held.
     private int resized, settled;
@@ -314,10 +322,10 @@ final class GpuMaterialCache {
      * faces; no panel or pit wall) that lies level or slopes gently ({@link #SLOPE_Z}), in a hex that no biome cover but
      * fields reaches ({@link #uncovered}): the canonical material holds their ground, and its weathering follows the
      * cover. Water over it stays live (absorption, the column's tint, caustics), its sediment and wet bank canonical:
-     * both follow the face's own water level and palette.
+     * both follow the face's own water level and palette. The hex's part ({@link #uncovered}) is the caller's, asked
+     * once a hex, as for {@link #bed} and the walls (GpuTerrain#prepareSculpt).
      */
-    static boolean top(BoardSurface surface, BoardSurface.Face face, BoardScene scene) {
-        if (!uncovered(scene, surface.tile)) { return false; }
+    static boolean top(BoardSurface surface, BoardSurface.Face face) {
         for (Vector3 p : new Vector3[] { face.a(), face.b(), face.c() }) {
             var shade = surface.relief.shade(p);
             if (shade == null || shade.kind() != BoardRelief.Kind.GROUND && (shade.kind() != BoardRelief.Kind.CLIFF
@@ -330,8 +338,8 @@ final class GpuMaterialCache {
      * An open water hex's bed face the cache can hold, as {@link #top}: level or sloping gently, and overlapped from
      * above by none of the hex's bank tops ({@code banks}): an undercut bank would stand over it in the pages.
      */
-    static boolean bed(BoardSurface surface, BoardSurface.Face face, BoardScene scene, List<BoardSurface.Face> banks) {
-        if (!uncovered(scene, surface.tile) || normalZ(face) < SLOPE_Z) { return false; }
+    static boolean bed(BoardSurface surface, BoardSurface.Face face, List<BoardSurface.Face> banks) {
+        if (normalZ(face) < SLOPE_Z) { return false; }
         float lowest = Math.min(face.a().z, Math.min(face.b().z, face.c().z)), clearance = BoardRelief.metres(.05f);
         float touch = BoardRelief.metres(TOUCH);
         Vector3[] corners = { face.a(), face.b(), face.c() };
@@ -436,10 +444,11 @@ final class GpuMaterialCache {
 
     /**
      * A natural wall's face the cache can chart: a cliff, bank or board cut (CLIFF shade at its corners),
-     * {@link #steep}, in a hex that no biome cover but fields reaches ({@link #top}).
+     * {@link #steep}, in a hex that no biome cover but fields reaches ({@link #uncovered}: the caller's, as for
+     * {@link #top}).
      */
     static boolean wall(BoardSurface surface, BoardSurface.Face face, BoardScene scene) {
-        if (!steep(face.a(), face.b(), face.c()) || !uncovered(scene, surface.tile)) { return false; }
+        if (!steep(face.a(), face.b(), face.c())) { return false; }
         boolean cut = boardCut(scene, surface.tile, face.a(), face.b(), face.c());
         for (Vector3 p : new Vector3[] { face.a(), face.b(), face.c() }) {
             var shade = surface.relief.shade(p);
@@ -460,7 +469,7 @@ final class GpuMaterialCache {
         boolean natural = a.color.b == .5f && b.color.b == .5f && c.color.b == .5f;
         boolean cut = a.color.b == .45f && b.color.b == .45f && c.color.b == .45f
               && boardCut(scene, tile, a.position, b.position, c.position);
-        return (natural || cut) && steep(a.position, b.position, c.position) && uncovered(scene, tile);
+        return (natural || cut) && steep(a.position, b.position, c.position);
     }
 
     /** The natural board cut keeps its fixed texture projection in the fill, just as in the direct draw. */
@@ -811,14 +820,15 @@ final class GpuMaterialCache {
      * build behind the loading stage ({@link #prewarm}).
      */
     void allocate(boolean haveTops, boolean haveWalls) {
+        this.haveTops = haveTops;
         hasWalls = haveWalls;
         prewarmed = true;
         prewarmStarted = 0;
         resized = settled = 0;
-        demand = shortfallFrames = retainedCapacity = 0;
+        demand = retainedCapacity = 0;
         framePixels = 0;
         if (ENABLED && haveTops && usable && tileFramebuffer == 0) { createTile(); }
-        if (!ENABLED || !haveTops || !usable) {
+        if (!ENABLED || !enabled || !haveTops || !usable) {
             pages.allocate(0);
             return;
         }
@@ -834,11 +844,10 @@ final class GpuMaterialCache {
             try {
                 pages.grow(capacity);
             } catch (RuntimeException failure) {
-                // Growth is optional: its failed replacement leaves the readable arrays intact. A dynamic budget
-                // may try again after the normal memory recheck, rather than retrying this allocation every frame.
+                // Growth (the prewarm, a larger render size) is optional: its failed replacement leaves the
+                // readable arrays intact, kept until the next load rather than retried every frame.
                 limit = retainedCapacity = pages.capacity();
                 capacityReason = limitReason = "Existing allocation after failed growth";
-                shortfallFrames = 0;
                 LOGGER.warn("Ground material cache growth to {} pages failed; retaining {} pages", capacity,
                       pages.capacity(), failure);
                 return;
@@ -848,6 +857,7 @@ final class GpuMaterialCache {
             copied.clear();
         }
         retainedCapacity = capacity;
+        poolPixels = framePixels;
         LOGGER.info("Ground material cache: {} pages, {} MiB, {}", capacity,
               capacity * pages.pageBytes() >> 20, capacityReason);
     }
@@ -868,10 +878,13 @@ final class GpuMaterialCache {
               * (long) (Gdx.graphics.getBackBufferHeight() * BoardCamera.renderScale);
         if (pixels != framePixels) { demand = retainedCapacity = 0; framePixels = pixels; }
         int share = hasWalls ? 1 + WALL_PAGES : 1;
-        // The first allocation uses the scene size. Later growth follows observed demand plus a quarter for
-        // prefetch and eight rebuild slots, retaining the allocation across pans and zooms at this render size.
-        long wanted = demand > 0 ? Math.max(retainedCapacity, demand + (demand + 3L) / 4 + SPARES)
-              : (long) Math.ceil(pixels * TEXELS_PER_PIXEL * share / Math.pow(PAGE_TEXELS - 2 * GUTTER, 2));
+        // The pool: the scene size's tops, twice with walls (a close view's walls ask as many again), or the
+        // starting view's demand plus a quarter for prefetch and eight rebuild slots where that is larger (the
+        // prewarm). It does not grow in play (begin).
+        long estimate = (long) Math.ceil(pixels * TEXELS_PER_PIXEL * (hasWalls ? 2 : 1)
+              / Math.pow(PAGE_TEXELS - 2 * GUTTER, 2));
+        long wanted = demand > 0 ? Math.max(Math.max(retainedCapacity, estimate), demand + (demand + 3L) / 4 + SPARES)
+              : estimate;
         float page = pageMetres(0) * metre;
         long across = (long) Math.ceil(board.getWidth() / page) + 3, down = (long) Math.ceil(board.getHeight() / page) + 3;
         long boardLimit = across * down * share;
@@ -882,37 +895,11 @@ final class GpuMaterialCache {
 
     private void readLimit() {
         memoryBudget = budgets.get();
-        // Credit the current allocation before taking half the pool, so it does not count against itself. A growth
-        // target above the current size then fits in the reported free memory even while both arrays coexist.
-        long bytes = Math.max(0, memoryBudget.bytes())
-              + (memoryBudget.dynamic() ? pages.capacity() * pages.pageBytes() / 2 : 0);
+        long bytes = Math.max(0, memoryBudget.bytes());
         long memoryPages = bytes / pages.pageBytes();
         limit = Math.min(memoryPages, arrayLimit);
         limitReason = arrayLimit < memoryPages ? "GPU texture-array limit"
               : memoryBudget.source() + " (" + (bytes >> 20) + " MiB)";
-    }
-
-    /** A sustained shortfall may outlive the temporary memory pressure present at allocation. */
-    private void reconsiderBudget() {
-        int needed = under + walled - wallsOutside;
-        if (!active || !memoryBudget.dynamic() || needed <= pages.capacity() - SPARES) {
-            shortfallFrames = 0;
-            return;
-        }
-        if (++shortfallFrames < MEMORY_RECHECK_FRAMES) { return; }
-        shortfallFrames = 0;
-        long previous = limit;
-        String previousReason = limitReason;
-        readLimit();
-        int target = capacity();
-        // Copying arrays costs a frame of work. Grow by a meaningful amount, or enough to finish the view;
-        // temporary decreases never evict a useful allocation. begin() also requires 30 stable target frames.
-        if ((target < pages.capacity() + Math.max(SPARES, pages.capacity() / 4)
-              && target < needed + SPARES) || target <= pages.capacity()) {
-            limit = previous;
-            limitReason = previousReason;
-            capacity();
-        }
     }
 
     /**
@@ -922,7 +909,7 @@ final class GpuMaterialCache {
      * memory, the system keep the rest; else {@link #DEFAULT_CAP_MIB}.
      */
     private static Budget memory() {
-        if (CAP_MIB != null) { return new Budget(CAP_MIB << 20, "Configured budget", false); }
+        if (CAP_MIB != null) { return new Budget(CAP_MIB << 20, "Configured budget"); }
         IntBuffer kib = BufferUtils.newIntBuffer(16);
         if (Gdx.graphics.supportsExtension("GL_NVX_gpu_memory_info")) {
             long[] values = new long[3];
@@ -934,16 +921,16 @@ final class GpuMaterialCache {
             }
             LOGGER.info("Ground material cache memory (NVX): dedicated {} MiB, total {} MiB, available {} MiB",
                   values[0] >> 20, values[1] >> 20, values[2] >> 20);
-            return new Budget(values[2] / 2, "Driver memory budget", true);
+            return new Budget(values[2] / 2, "Driver memory budget");
         }
         if (Gdx.graphics.supportsExtension("GL_ATI_meminfo")) {
             Gdx.gl.glGetIntegerv(0x87FC, kib); // TEXTURE_FREE_MEMORY_ATI: free, largest block, aux free, aux largest
             LOGGER.info("Ground material cache memory (ATI): free {} MiB, largest {} MiB, auxiliary free {} MiB",
                   kib.get(0) >> 10, kib.get(1) >> 10, kib.get(2) >> 10);
-            return new Budget(kib.get(0) * 1024L / 2, "Driver memory budget", true);
+            return new Budget(kib.get(0) * 1024L / 2, "Driver memory budget");
         }
         LOGGER.info("Ground material cache memory: not reported, {} MiB", DEFAULT_CAP_MIB);
-        return new Budget(DEFAULT_CAP_MIB << 20, "Default budget", false);
+        return new Budget(DEFAULT_CAP_MIB << 20, "Default budget");
     }
 
     /** A page's interior at pyramid level {@code level}, in metres. */
@@ -958,8 +945,25 @@ final class GpuMaterialCache {
     /** Whether the cache has storage (diagnostics and tests). */
     boolean allocated() { return pages.allocated(); }
 
-    /** Live A/B switch: off, tops and walls draw directly; storage stays allocated for switching back. */
-    void setEnabled(boolean value) { enabled = ENABLED && value; }
+    /**
+     * The panel's switch: off, tops and walls draw directly and the pages are freed; on again, the pages are
+     * allocated from the estimate and fill over the next frames, as after a load, with no loading stage.
+     */
+    void setEnabled(boolean value) {
+        boolean next = ENABLED && value;
+        if (next == enabled) { return; }
+        enabled = next;
+        if (!next) {
+            pages.allocate(0);
+            copied.clear();
+        } else if (haveTops && usable) {
+            allocate(true, hasWalls);
+            prewarmed = true;
+        }
+    }
+
+    /** The loading stage's close-up probe: no page fills while it draws (it would evict the view's), none is freed. */
+    void pause(boolean value) { paused = value; }
 
     void setDebug(boolean value) { debug = value; }
 
@@ -968,7 +972,8 @@ final class GpuMaterialCache {
         var counts = pages.allocated() && filling && last != null && pages.changes() == lastChanges
               ? last.pages() : pages.status();
         String state;
-        if (!ENABLED || !SPLIT) { state = "Disabled at startup"; }
+        if (TerrainField.ON) { state = "Not used - the terrain field draws the ground directly"; }
+        else if (!ENABLED || !SPLIT) { state = "Disabled at startup"; }
         else if (!enabled) { state = "Disabled - direct rendering"; }
         else if (!usable) { state = "Unavailable - GPU requirements"; }
         else if (!pages.allocated()) { state = "Not allocated"; }
@@ -1031,7 +1036,7 @@ final class GpuMaterialCache {
     void begin(Camera camera, boolean fill, boolean eligible, Tops tops) {
         view = camera;
         this.tops = tops;
-        filling = fill && enabled && usable;
+        filling = fill && enabled && !paused && usable;
         active = false;
         exact = false;
         under = admitted = walled = wallsOutside = 0;
@@ -1049,7 +1054,11 @@ final class GpuMaterialCache {
         } else {
             settled = capacity == resized ? settled + 1 : 0;
             resized = capacity;
-            if (settled >= SETTLE_FRAMES) {
+            // A pool fixed in play: sized by the starting view in the prewarm, behind the loading stage, at once; in
+            // play again only for a new render size (it held 30 frames). A view asking for more pages than it holds
+            // evicts the least recently needed and draws the rest direct; nothing grows (each growth copied every
+            // layer and committed the larger arrays on the render thread: 18-71 ms frames).
+            if (!prewarmed && demand > 0 || settled >= SETTLE_FRAMES && framePixels != poolPixels) {
                 reallocate(capacity);
                 settled = 0;
             }
@@ -1137,10 +1146,8 @@ final class GpuMaterialCache {
             // Another terrain's cache (an editor preview) may have bound its own tables since.
             if (active) { pages.bindTable(0, BINDING); }
             if (!cachedWalls.isEmpty()) { pages.bindTable(WALL_TABLE, WALL_BINDING); }
-            reconsiderBudget();
             return true;
         }
-        shortfallFrames = 0;
         long changes = pages.changes();
         built = false;
         boolean done = plan(budget, cpuNanos);

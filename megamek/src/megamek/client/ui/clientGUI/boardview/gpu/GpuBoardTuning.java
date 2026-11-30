@@ -355,6 +355,17 @@ final class GpuBoardTuning {
                 SwingUtilities.invokeLater(() -> GUIPreferences.getInstance().setBoardGrass(enabled));
             }
         });
+        // TEMPORARY, the user's test of the fade pass (TreeLod.Fades): goes with the losing choices.
+        SelectBox<TreeLod.Fades> treeFades = choice(skin, "Soft tree edges (test)", "tuning-tree-fades",
+              TreeLod.Fades.values(), () -> { });
+        treeFades.setSelected(TreeLod.fades);
+        treeFades.addListener(new ChangeListener() {
+            @Override
+            public void changed(ChangeEvent event, Actor actor) { TreeLod.fades = treeFades.getSelected(); }
+        });
+        treeFades.addListener(new TextTooltip("Which trees and bushes draw their soft, half-transparent leaf edges: "
+              + "today every level; a, trees from 48 px across; b, trees from 80 px; bushes from 20 px in both. "
+              + "Applies at once; for comparing level switches while zooming.", skin, "menu"));
         Label graphics = new Label("Graphics: " + GpuGlsl.description(), skin, "small");
         graphics.setName("tuning-graphics");
         graphics.addListener(new TextTooltip("Detected when the board opens: the board compiles its shaders for the newest "
@@ -1267,7 +1278,9 @@ final class GpuBoardTuning {
         for (BoardSwitch s : BoardSwitch.values()) {
             String name = "tuning-" + s.name().toLowerCase(Locale.ROOT).replace('_', '-');
             if (s.toggle()) {
-                CheckBox box = checkbox(skin, s.label, name);
+                // A compact-ground rule keeps its box off the page while the compact ground is off: it still holds the value.
+                CheckBox box = GroundFamilies.Rule.has(s) && !GroundFamilies.ON ? newCheckbox(skin, s.label, name)
+                      : checkbox(skin, s.label, name);
                 box.addListener(new TextTooltip(s.help, skin, "menu"));
                 box.addListener(new ChangeListener() {
                     @Override

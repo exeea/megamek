@@ -56,10 +56,13 @@ final class GpuTerrainLayer {
               .add(new Shape(owner, material, route, lift, batch -> shape.accept(() -> batch.reserve(3))));
     }
 
-    /** Finished vertices in {@code material}'s layout and their triangles (a height-field hex's ChunkMesh group). */
-    void addArrays(Material material, float[] vertices, short[] indices) {
+    /**
+     * Finished vertices in {@code material}'s layout, {@code floats} a vertex, and their triangles (a height-field hex's
+     * ChunkMesh group).
+     */
+    void addArrays(Material material, float[] vertices, short[] indices, int floats) {
         if (indices.length == 0) { return; }
-        int count = vertices.length / ChunkMesh.FLOATS;
+        int count = vertices.length / floats;
         geometry.computeIfAbsent(material, key -> new ArrayList<>()).add(new Shape(owner, material, route, lift, batch -> {
             MeshPartBuilder mesh = batch.reserve(count);
             int base = mesh.lastIndex() + 1;
@@ -221,7 +224,7 @@ final class GpuTerrainLayer {
                 attributes = GpuTessellation.contacts(attributes);
             }
             if (GpuMaterialCache.isWall(material)) { attributes = GpuMaterialCache.chartLayout(attributes); }
-            if (TerrainField.isField(material)) { attributes = TerrainField.LAYOUT; }
+            if (TerrainField.isField(material)) { attributes = TerrainField.layout(material, attributes); }
             current = active.computeIfAbsent(attributes, key -> {
                 Buffer buffer = new Buffer(key);
                 buffers.add(buffer);
@@ -310,7 +313,16 @@ final class GpuTerrainLayer {
               GpuTerrain.Layer layer) {
             ModelBuilder model = new ModelBuilder();
             model.begin();
-            var mesh = buffer.builder.end();
+            // Where buffers copy to buffers (the rule GpuBufferStore keeps), the vertices live on the GPU only and its
+            // parts keep their boxes, from the builder's own arrays, which ending it empties but leaves as they are.
+            var uploaded = GpuIndirectInstances.fullContext() ? new GpuUploadedMesh(buffer.builder.getAttributes(),
+                  buffer.builder.getNumVertices(), buffer.builder.getNumIndices()) : null;
+            float[] vertices = buffer.builder.vertexArray();
+            short[] indices = buffer.builder.indexArray();
+            var mesh = uploaded == null ? buffer.builder.end() : buffer.builder.end(uploaded);
+            if (uploaded != null) {
+                for (Part part : buffer.parts) { uploaded.keepBox(part.mesh(), vertices, indices); }
+            }
             model.manage(mesh);
             for (Part part : buffer.parts) { model.part(part.mesh(), part.material()); }
             destination.add(new ModelInstance(model.end()));
