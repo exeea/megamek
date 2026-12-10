@@ -963,7 +963,8 @@ final class GpuShaderWarmup {
 
         /**
          * Asks for the board's terrain as a board view configures its own each frame (GpuBattleView, and the lobby's
-         * preview), its lighting configuration's terrain made once for all the boards of that configuration.
+         * preview), its lighting configuration's terrain made once for all the boards of that configuration. The
+         * atmosphere and the occlusion are every configuration's: made once for the process.
          */
         private void begin(Step step) throws IOException {
             current = step;
@@ -973,21 +974,22 @@ final class GpuShaderWarmup {
                 return;
             }
             if (step.lighting() != lighting) {
-                release();
+                if (terrain != null) { terrain.dispose(); }
                 lighting = step.lighting();
                 terrain = new GpuTerrain();
                 terrain.setEditable(lighting.editable);
                 // A game shows combat scars, the editor none (GpuBattleView: the source's gameplay).
                 terrain.setCombatScars(!lighting.editable);
                 terrain.setLightingStages(lighting.biomes, lighting.crystals);
-                // GpuBoardTuning's default.
-                terrain.setMaterialCache(GpuMaterialCache.ENABLED && GpuMaterialCache.SPLIT);
-                atmosphere = new GpuAtmosphere(BoardAtmosphere.DEFAULTS, GpuAtmosphere.Options.DEFAULTS);
-                occlusion = new GpuAmbientOcclusion();
+                if (atmosphere == null) {
+                    atmosphere = new GpuAtmosphere(BoardAtmosphere.DEFAULTS, GpuAtmosphere.Options.DEFAULTS);
+                    occlusion = new GpuAmbientOcclusion();
+                }
             } else {
-                // A new board, as the lobby's preview switches to one: of the same size and id it would be an edit,
-                // which starts no family programs, and the blends would never link.
-                terrain.boardChanged();
+                // A new board with a board state of its own, as the lobby's preview switches to one: of the same size
+                // and id it would be an edit, which starts no family programs (the blends would never link) and keeps
+                // the first board's planting (a later theme's own plants would not be planted).
+                terrain.setBoardState(new GpuBoardState());
             }
             BoardScene scene = step.board() == null ? board(step.theme())
                   : GpuEditorTerrainPreviews.scene(BoardFile.read(step.board()));

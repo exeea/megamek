@@ -105,12 +105,16 @@ final class GpuGlsl {
     static GpuLinkHelper linkHelper;
     /** Whether Intel's own shader cache is full ({@link GpuProgramCache#INTEL_CACHE}): read once the context exists. */
     private static boolean intelCacheFull;
+    /** Whether the context's GPU is an integrated one ({@link #integrated(String, String)}): read once it exists. */
+    private static boolean integrated;
     /** Whether a board view shows its board rather than its loading stage (GpuBattleView). */
     private static volatile boolean presenting;
     /** Programs compiled from source while a board showed that held the render thread: none should. */
     private static final AtomicInteger AFTER_LOADING = new AtomicInteger();
     /** Programs compiled from source while a board showed that linked off the render thread ({@link #deferral}). */
     private static final AtomicInteger DEFERRED = new AtomicInteger();
+    /** Programs requested while a board showed whose binary the program cache held: a warm cache's late programs. */
+    private static final AtomicInteger CACHED = new AtomicInteger();
     /** Render-thread time a presented frame may spend starting deferred links (binary loads, link submissions). */
     private static final long DEFERRAL_BUDGET = 6_000_000;
     private static long deferralSpent;
@@ -125,7 +129,9 @@ final class GpuGlsl {
      * A board view shows its board ({@code true}, once per presented frame) or its loading stage. A program compiled
      * from source while the board shows is counted: {@link #compilesAfterLoading()} when it held the render thread,
      * logged "after-loading" ("after-loading-offscreen" inside {@link #offscreen}) with {@link #TIMING_PROPERTY}; else
-     * {@link #deferredAfterLoading()}, logged "after-loading-deferred". One flag serves every view on the render thread.
+     * {@link #deferredAfterLoading()}, logged "after-loading-deferred". One read from the program cache instead is
+     * counted too, {@link #cachedAfterLoading()}, logged "after-loading-cached": the same late request, which a warm
+     * cache only makes quick. One flag serves every view on the render thread.
      */
     static void presenting(boolean shown) {
         presenting = shown;
@@ -138,6 +144,8 @@ final class GpuGlsl {
     static int compilesAfterLoading() { return AFTER_LOADING.get(); }
 
     static int deferredAfterLoading() { return DEFERRED.get(); }
+
+    static int cachedAfterLoading() { return CACHED.get(); }
 
     /**
      * Intel compiles a program again at its first draw to the other kind of framebuffer than its linking context last
@@ -643,6 +651,10 @@ final class GpuGlsl {
             if (cache == null || !cache.load(program, cacheKey)) { return false; }
             binary = cached = true;
             timing("binary-loaded");
+            if (afterLoading) {
+                CACHED.incrementAndGet();
+                timing("after-loading-cached");
+            }
             return true;
         }
 
@@ -911,6 +923,7 @@ final class GpuGlsl {
         }
         String vendor = GL11.glGetString(GL11.GL_VENDOR);
         boolean intel = vendor != null && vendor.toLowerCase(Locale.ROOT).contains("intel");
+        integrated = integrated(vendor, renderer);
         // Before any loading stage: one small folder's listing, about a millisecond.
         intelCacheFull = SharedLibraryLoader.os == Os.Windows && intel
               && GpuProgramCache.full(GpuProgramCache.INTEL_CACHE, GpuProgramCache.INTEL_CACHE_CAP);
@@ -924,6 +937,7 @@ final class GpuGlsl {
         use(glsl);
         warmup = true;
         renderer = GL11.glGetString(GL11.GL_RENDERER);
+        integrated = integrated(GL11.glGetString(GL11.GL_VENDOR), renderer);
         programCache = GpuProgramCache.open(cacheDirectory, false);
         linkHelper = null;
     }
@@ -933,6 +947,24 @@ final class GpuGlsl {
 
     /** Whether Intel's own shader cache has filled up; false on other drivers and systems. */
     static boolean intelCacheFull() { return intelCacheFull; }
+
+    /** Whether the board's GPU is an integrated one; false before {@link #detect()}. */
+    static boolean integrated() { return integrated; }
+
+    /**
+     * Whether a GPU shares the system's memory, from its GL_VENDOR and GL_RENDERER (GL has no query for it): Intel's
+     * but its discrete Arc A- and B-series (a model number after "Arc"), Apple's, and AMD's APU graphics ("Radeon
+     * Graphics", "Radeon 780M", "Radeon Vega 8 Graphics"); NVIDIA's and the rest not. The Steam Deck's APU ("AMD
+     * Custom GPU") counts as discrete: the user's choice (2026-11-22).
+     */
+    static boolean integrated(String vendor, String renderer) {
+        String v = vendor == null ? "" : vendor.toLowerCase(Locale.ROOT);
+        String r = renderer == null ? "" : renderer.toLowerCase(Locale.ROOT);
+        if (v.contains("intel") || r.contains("intel")) { return !r.matches(".*\\barc(\\(tm\\))? [ab]\\d.*"); }
+        if (v.startsWith("apple")) { return true; }
+        if (r.contains("custom gpu")) { return false; }
+        return r.matches(".*radeon(\\(tm\\))? (graphics|\\d{3}m\\b|vega \\d+ graphics).*");
+    }
 
     /** The GLSL version for an OpenGL context version: the same version, capped, never below {@link #MINIMUM}. */
     static int select(int major, int minor, int cap) {

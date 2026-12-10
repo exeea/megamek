@@ -24,6 +24,7 @@ import java.awt.Component;
 import java.awt.GraphicsEnvironment;
 import java.awt.Window;
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -127,12 +128,12 @@ class GpuHexPickTest {
                 // The HUD's Done key.
                 game.source().players().endPick(true);
                 assertNull(pick(game), "Done ends the pick");
-                // The HUD counts the hexes in its chip, so it drops the toast of each click.
-                List<String> added = List.of(
+                // Over the HUD the pick's chip shows the picked hexes, so the Legacy 2D picker's toasts for them stay out.
+                List<String> expected = new ArrayList<>(legacy2D);
+                expected.removeAll(List.of(
                       "toast: " + Messages.getString("BotCommandPanel.HexPicker.hexAdded", FIRST.getBoardNum(), 1),
-                      "toast: " + Messages.getString("BotCommandPanel.HexPicker.hexAdded", SECOND.getBoardNum(), 2));
-                assertEquals(legacy2D.stream().filter(line -> !added.contains(line)).toList(),
-                      List.copyOf(game.sent()), "the Legacy 2D picker's order and its closing toast");
+                      "toast: " + Messages.getString("BotCommandPanel.HexPicker.hexAdded", SECOND.getBoardNum(), 2)));
+                assertEquals(expected, List.copyOf(game.sent()), "the Legacy 2D picker's order and closing toast");
                 assertTrue(game.view().getWeaponRanges().isEmpty(), "the highlights go with the pick");
             } finally {
                 dismiss();

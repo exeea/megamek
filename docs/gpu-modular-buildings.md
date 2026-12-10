@@ -25,15 +25,20 @@ described in `data/models/buildings/README.md`. A structure asset names its file
 `buildings/fuel_tanks/fuel_tank_light` is `data/models/buildings/fuel_tanks/fuel_tank_light.glb`. A fuel tank's kit follows
 its weight (`TilesetScenery.genericFuelTank`), as a generic building's does; the Classic model tileset has no entry for it.
 
-A kit's level of detail follows a hex's larger side on screen (`TreeLod.prop`: the near level above 80 pixels, the
-next below). The six standard building kits draw a closed outer hull there (`tools/buildings/far_levels.py`, the
-kit README's "Far level"): each wall piece one face on its storey's outer plane, a roof edge three faces, a fitting one
-box (a sparse one, such as a washing line, keeps its near mesh), all on the kit's 512-pixel far atlas, which carries the tint mask (`GpuColorTexture.paintLevels` keeps its painted
-share in the mip levels), the lit windows' night glow and the faces' normals. Their JSON's `hull` leaves out the roof
-body past the near level (`BayKit`); every level seats its roof at the same height (`GeneratedKit.seated`). On the 48x48
-city fitted to a 1080p screen this is 260 to 490 triangles a hex instead of 900 to 10,600. The switch at 80 pixels is
-not invisible: relief, sun shadows and aliased edges of the near level become a softer flat face (see
-`docs/gpu-board-performance.md`, "Building far levels").
+A kit's level of detail follows a hex's width on screen (`GpuTerrain.Prop#detail`, `TreeLod.prop`: the near level above
+80 pixels, the next below), whatever its own bounds, so every hex of every kit building switches at one zoom. Every bays kit but the placeholders (the standard building, hangar and light fortress kits, and the civic,
+Utopia, frontier, imperial and heritage looks) draws a closed outer hull there (`tools/buildings/far_levels.py`, the kit
+README's "Far level"): each wall piece one face on its storey's outer face (sloped where the storey is battered), a roof
+edge a profile of up to three faces round its section (an eave's or a mansard's slope) and a face towards the roof, a
+turret or a spire a loft of octagonal frusta, a fitting a box or such a loft (or its near mesh where that is fewer
+triangles), all on the kit's 512-pixel far atlas, which carries the tint mask (`GpuColorTexture.paintLevels` keeps its
+painted share in the mip levels), a sharpened albedo and the faces' normals, and which `ModelTextures` samples with
+anisotropic filtering; each lit window pane stands on its face as geometry in its own near material, so it lights as
+it does near. Their JSON's `hull` leaves out the roof body past the near level (`BayKit`); every level seats its roof
+at the same height (`GeneratedKit.seated`). A lone far hex of four storeys of the standard kits draws 515 to 873
+triangles instead of 5,963 to 24,732; every kit's hexes are in `docs/gpu-board-performance.md`, "Building far levels".
+The switch at 80 pixels is not invisible: relief, sun shadows and aliased edges of the near level become a flat face,
+so it dissolves (same section).
 
 Every kit may carry connection pieces (`data/models/buildings/README.md`). The hex's own exits pick them
 (`ConnectedKit.reach`): a connected side runs the structure's whole height, lowered to the top of a neighbour of the
@@ -78,7 +83,7 @@ sparse. At least one `base#`, one `floor#`, and one `roof#` are required; each r
 including variant 0. Do not add helper mesh nodes.
 
 Opaque materials may set glTF `doubleSided: true`. The shared rigid importer adds reverse-facing triangles with
-reversed normals, preserving colours and UVs, so both sides use the existing lighting, shadow and cutaway paths.
+reversed normals, preserving colours and UVs, so both sides use the existing lighting and shadow paths.
 Only double-sided primitives gain reverse faces; their additional vertices count toward the rigid asset's 65,535
 vertex limit. Single-sided materials remain unchanged. Explicit inner walls remain useful when the inside needs
 different geometry or textures. Alpha-blended and alpha-masked rigid materials remain unsupported.
@@ -123,21 +128,17 @@ Roof overhangs, sidewalks and horizontal decorative ledges do not enlarge those 
 footprint is extruded through the stack height and passed to `GpuBuildingInterior`; differing floor outlines
 therefore use their intersection rather than allowing full-height columns to extend outside any storey.
 Supports require their center and all four corners to lie inside the footprint. The roof cap's furniture does
-not increase occupied floor height. Generated floors and struts enter the render/depth passes only while that
-building is faded because of an occupant. Leaving, or disabling transparency, hides them again. A closed building's
-floors and struts are built when a unit first stands in its hex, and kept from then on (`GpuTerrain#showInterior`):
-a city's would be hundreds of megabytes that nothing shows. A hex's floors are one prop, which shows all of them or
-none. A building that stands open builds them with its chunk and always draws its floors: a kit building where a hex,
-or a hex it joins, has an exit with nothing connecting back, such as a collapsed neighbour (`ConnectedKit#open`); an
-authored building where a hex of it beside the hex, or beside a hex of it the hex adjoins, has collapsed
-(`GpuAuthoredBuilding#open`). Kit buildings, authored buildings and buildings without a kit (a generated multi-hex
-building, or a kit that cannot load) all go through this one path; the last kind never stands open. A floor's
+not increase occupied floor height. Only a building that stands open has an interior: it builds its floors with its
+chunk and always draws them, one prop a hex, which shows all of them. That is a kit building where a hex, or a hex it
+joins, has an exit with nothing connecting back, such as a collapsed neighbour (`ConnectedKit#open`); an authored
+building where a hex of it beside the hex, or beside a hex of it the hex adjoins, has collapsed
+(`GpuAuthoredBuilding#open`). A closed building has none, and a building without a kit (a generated multi-hex
+building, or a kit that cannot load) never stands open. The interior's struts draw nowhere. A floor's
 edge keeps 0.2 units off any outward wall face beside its slab (`GpuBuildingInterior#keepClear`), in kit and authored
 buildings, so it never lies on a facade or a wall's cut end and flickers through it. Each kit caches its storey outlines by the placements of the
-pieces that shape them; repeated storeys cost a lookup. They do not enter the exterior shadow pass, which retains the authored opaque shell. Occupancy cutaways
-fade the walls and, a quarter of the way more opaque, all of the hex's floors; the struts remain opaque. Hovering opens
-nothing, and neither does a unit standing on the roof: only a unit inside opens its building (in
-the Tactical View a building under any unit goes, so none of it covers a token).
+pieces that shape them; repeated storeys cost a lookup. They do not enter the exterior shadow pass, which retains the authored opaque shell.
+No building fades around a unit inside, which shows by its outline; in the Tactical View a building a unit stands in
+goes whole, so none of it covers a token.
 
 Picking keeps one triangle set per LOD0 piece and moves the ray into each placed piece's frame. It does not retain
 expanded triangles for every possible building combination. Picking is independent of the displayed LOD.
