@@ -395,7 +395,9 @@ public enum PacketCommand {
      * inserting one earlier would shift the handshake commands and break the version check against older builds.</p>
      */
     PLAYER_REFUSED_DIFFERENT_VERSION,
-    SBF_COMBAT_ORDERS;
+    SBF_COMBAT_ORDERS,
+    /** Request the current sheet catalogue and sizes without editing the map or resetting player readiness. */
+    LOBBY_REFRESH_BOARDS;
     //endregion Enum Declarations
 
     //region Boolean Comparison Methods

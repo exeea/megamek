@@ -481,6 +481,11 @@ public class Client extends AbstractClient {
         send(new Packet(PacketCommand.LOBBY_GENERATE_BOARD));
     }
 
+    /** Asks for fresh board names and sizes, not a new battlefield. */
+    public void sendLobbyBoardRefreshRequest() {
+        send(new Packet(PacketCommand.LOBBY_REFRESH_BOARDS));
+    }
+
     /**
      * Sends a "reroll initiative" message to the server.
      */
