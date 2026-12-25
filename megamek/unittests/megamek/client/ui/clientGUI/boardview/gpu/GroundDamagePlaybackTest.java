@@ -8,12 +8,20 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import javax.imageio.ImageIO;
 
+import megamek.common.Configuration;
 import megamek.common.ResolvedAttack;
 import megamek.common.board.Coords;
 import megamek.common.equipment.EquipmentType;
@@ -23,6 +31,7 @@ import megamek.common.units.Tank;
 import megamek.common.units.UnitLocation;
 import megamek.common.weapons.handlers.AreaEffectHelper.FuelAirStrength;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.megamek.render.math.Vector3;
@@ -45,7 +54,6 @@ class GroundDamagePlaybackTest {
             float expectedRadius = x <= 1 ? BoardRelief.metres(blastDiameter / 2) : mark.radius();
             assertEquals(expectedRadius, angled.radius(angled.style(flat)), BoardRelief.metres(.005f),
                   "Perpendicular diameter follows gouge width; shallow shots keep their full gouge length");
-            assertEquals(mark.thermal(), angled.style(flat).thermal(), "Round variants retain the weapon's material");
         }
         assertEquals(mark.style(), mark.style(flat), "A missing direction must not invent a perpendicular hit");
     }
@@ -66,6 +74,51 @@ class GroundDamagePlaybackTest {
                   other.effect(), other.shot());
             assertEquals(other.style(), vertical.style(flat), "Already-round styles keep their own identity");
             assertEquals(other.radius(), vertical.radius(vertical.style(flat)), "Already-round styles keep their full size");
+        }
+    }
+
+    @Test
+    void aMarkTakesOneOfItsMaterialsFourVariantsWithItsGlassAndHeight(@TempDir Path data) throws Exception {
+        File previous = Configuration.dataDir();
+        Configuration.setDataDir(data.toFile());
+        try {
+            var folder = Files.createDirectories(data.resolve("models/board/textures/terrain/damage"));
+            // Each quarter is one flat variant: its own shade and height, all of it fused glass (roughness .3).
+            int[] shades = { 40, 80, 120, 160 }, heights = { 0, 64, 192, 255 };
+            for (String map : List.of("albedo", "heightmap", "orm")) {
+                var image = new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB);
+                for (int i = 0; i < 64; i++) {
+                    int variant = i / 32 * 2 + i % 8 / 4;
+                    int value = map.equals("albedo") ? shades[variant] : map.equals("heightmap") ? heights[variant] : 77;
+                    image.setRGB(i % 8, i / 8, 0xFF000000 | value * 0x010101);
+                }
+                ImageIO.write(image, "png", folder.resolve("laser-blast_" + map + ".png").toFile());
+            }
+            // The range that gives a mark of 1.9 metres exactly the mask's own.
+            Files.writeString(folder.resolve("laser-blast.tres"), """
+                  [gd_resource type="StandardMaterial3D" load_steps=4 format=2]
+                  [ext_resource path="laser-blast_albedo.png" type="Texture" id=1]
+                  [ext_resource path="laser-blast_orm.png" type="Texture" id=2]
+                  [ext_resource path="laser-blast_heightmap.png" type="Texture" id=3]
+                  [resource]
+                  albedo_texture = ExtResource( 1 )
+                  roughness = 1.0
+                  roughness_texture = ExtResource( 2 )
+                  roughness_texture_channel = 1
+                  heightmap_enabled = true
+                  heightmap_scale = 13.15789
+                  heightmap_texture = ExtResource( 3 )
+                  transparency = 1
+                  """);
+            var ground = new GpuGroundDamage();
+            ground.update(BoardScenes.sandScene(4, 0, Map.of(), Map.of(), false), 256);
+            var marks = IntStream.range(0, 64).mapToObj(Integer::toString).map(String::hashCode).map(seed -> ground.brush(
+                  GpuGroundDamage.Style.LASER_BLAST, BoardRelief.metres(1.9f), 1, seed).sample(0, 0))
+                  .collect(Collectors.toSet());
+            assertEquals(Set.of(0xFF28FE00, 0xFF50FE40, 0xFF78FEC0, 0xFFA0FEFF), marks,
+                  "Coverage, shade, glass and height of the four variants");
+        } finally {
+            Configuration.setDataDir(previous);
         }
     }
 
@@ -108,7 +161,6 @@ class GroundDamagePlaybackTest {
                   emitter, actual.shot());
             assertEquals(style, generic.style());
             assertEquals(actual.radius(), generic.radius(), "An authored emitter must not change damage scaling");
-            assertTrue(generic.thermal());
             assertFalse(generic.burn(), "Plasma has a melted core, distinct from a flamer's matte burn");
         }
     }

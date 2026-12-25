@@ -77,7 +77,7 @@ final class GpuScarPainter {
         if (normal.isZero()) { return; }
         var style = impact.style(normal);
         float radius = impact.radius(style);
-        var brush = damage.brush(style, radius, impact.strength(), impact.key().hashCode());
+        var brush = damage.brush(style, radius, impact.strength(), impact.seed());
         if (brush == null) { return; }
         Vector3 along = impact.incoming();
         along.mulAdd(normal, -along.dot(normal));

@@ -61,9 +61,29 @@ Scorched scorched(float severity, vec3 sites, float roughness, float height) {
           dot(weights, vec4(.5, .9, .35, .3)));
 }
 
+// A mark's height over the undisturbed ground in metres, fading with its coverage.
+float scarHeight(vec4 scar) { return (2.0 * scar.a - scar.r) * SCAR_RELIEF; }
+
 #ifdef GROUND_DAMAGE_FRAGMENT
+// A mark and its height's slope along the page. Only pixels inside a mark read the two neighbours. They lie over a
+// texel away, as closer ones would show the filter's facets, and within the page's border. Glass is smooth, so its
+// neighbours lie farther apart: its highlights would show the steps of an eight-bit height.
+vec4 scarAt(vec3 page, mat2 gradient, out vec2 slope) {
+    vec4 scar = textureGrad(u_groundDamage, page, gradient[0], gradient[1]);
+    slope = vec2(0.0);
+    if (scar.r > 0.0) {
+        float texels = GROUND_DAMAGE_TILE * max(length(gradient[0]), length(gradient[1]));
+        float apart = clamp(texels, 1.2 + 2.4 * scar.b / scar.r, .75 * GROUND_DAMAGE_BORDER) / GROUND_DAMAGE_TILE;
+        vec2 near = vec2(scarHeight(textureGrad(u_groundDamage, page + vec3(apart, 0.0, 0.0), gradient[0], gradient[1])),
+              scarHeight(textureGrad(u_groundDamage, page + vec3(0.0, apart, 0.0), gradient[0], gradient[1])));
+        slope = (near - scarHeight(scar)) / (apart * SCAR_PAGE_METRES);
+    }
+    return scar;
+}
+
 // Derivatives of (world.x, -world.y) before the material branches and tile wrapping.
-vec4 groundDamageAt(vec2 world, mat2 mapGradient) {
+vec4 groundDamageAt(vec2 world, mat2 mapGradient, out vec3 slope) {
+    slope = vec3(0.0);
 #else
 vec4 groundDamageAt(vec2 world) {
 #endif
@@ -75,7 +95,9 @@ vec4 groundDamageAt(vec2 world) {
     vec2 uv = (fract(position) * GROUND_DAMAGE_INNER + GROUND_DAMAGE_BORDER) / GROUND_DAMAGE_TILE;
 #ifdef GROUND_DAMAGE_FRAGMENT
     mat2 gradient = mapGradient * (GROUND_DAMAGE_INNER / (GROUND_DAMAGE_TILE * u_groundDamageGrid.x));
-    return textureGrad(u_groundDamage, vec3(uv, float(layer)), gradient[0], gradient[1]);
+    vec4 scar = scarAt(vec3(uv, float(layer)), gradient, slope.xy);
+    slope.y = -slope.y;
+    return scar;
 #else
     return textureLod(u_groundDamage, vec3(uv, float(layer)), 0.0);
 #endif

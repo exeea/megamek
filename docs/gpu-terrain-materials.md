@@ -225,14 +225,14 @@ Missile rack size controls projectile count independently, including one project
 for large missiles and missile artillery. For scar sizing, damage has a minimum of
 1, including zero-damage weapons. The base visible span is `3 * sqrt(damage)`
 metres for gouge length and burn width.
-Gouges use a consistent 5:1 footprint; their perpendicular variants have a
-diameter of twice gouge width. Doubling damage doubles footprint area
+Gouges use a consistent 4:1 canvas; their perpendicular variants have a
+diameter of 40% of the gouge's length. Doubling damage doubles footprint area
 for these shapes. Missile/artillery blast and plasma splash diameter instead follows
 `2.7 * damage^0.4634086426` metres: one smooth power curve through 2.7 metres
 at 1 damage and 12 metres at 25 damage. SRMs leave 3.7-metre marks;
 Thunderbolt 5/10/15/20 leave 5.7/7.8/9.5/10.8-metre marks.
 Artillery uses the blast shape even with a bullet
-emitter. Flame ground impacts leave singed patches at a fixed 65% opacity;
+emitter. Flame ground impacts leave singed patches at a fixed 90% opacity;
 damage changes their size only. They have no glass or excavated relief, and the
 game still owns terrain fire. Rack size never enlarges an individual scar.
 
@@ -254,8 +254,8 @@ Lasers, PPCs and ballistics use their authored round variants when the shot lies
 within 45 degrees of the receiving triangle's normal, including the boundary.
 The triangle comes from the existing contact check. A squared dot-product test
 selects the shape once per impact, without normalization, trigonometry or a new
-ray cast. Shallower shots keep the gouge. Perpendicular blast diameter is twice
-gouge width (40% of gouge length): AC/20 is 5.4 metres across, PPC 3.8 metres,
+ray cast. Shallower shots keep the gouge. Perpendicular blast diameter is 40% of
+gouge length: AC/20 is 5.4 metres across, PPC 3.8 metres,
 and Large Laser 3.4 metres. Both forms retain the same material response.
 Missed beams and all projectile families also stop at their first cliff or opaque
 structure contact. Straight projectiles check one bounded segment; missiles and
@@ -265,27 +265,29 @@ for the flight, impact effect and scar. Authorized unit hits and game damage
 results are unchanged.
 Scars retain the receiving terrain's grain and normal detail. Authored luminance
 modulates that material rather than replacing it with an opaque gray picture;
-grass exposes its existing soil colour map at the soil's own metre scale. This
-adds one texture read for damaged grass fragments, using the existing terrain
-sampler. Round stamps have a translucent irregular fringe and opaque center.
-A packed RGBA mask holds coverage, premultiplied authored luminance,
-vitrification and shallow relief. Relief changes cavity shading only; impacts never
-excavate terrain geometry.
-The editable RGBA source PNGs live in
-`mm-data/data/models/board/textures/terrain/damage/`: laser, PPC and ballistic gouges and
-round variants, missile/artillery blasts, burns and plasma splashes. Their alpha controls coverage and grayscale
-detail preserves dark char/melt and light debris. Sources are decoded during board
-setup, converted into the mask's material channels, and retained as CPU mip chains
-capped at 256 pixels on the longest side. Gouge PNGs are 256 by 64 with 240-by-48
-artwork; round PNGs are 256-square with 240-square artwork. The renderer trims
-authoring margins using alpha >= 16/255, so invisible padding/residue cannot make
-lasers smaller than equal-damage PPCs. The artwork uses broad dark forms and a few
-coarse details designed for its small projected size, without bright raised rims
-or finely rendered rubble.
+grass exposes its existing soil colour map at the soil's own metre scale, by the share of
+turf still visible under gravel and worn soil. This adds one texture read for damaged
+grass fragments, using the existing terrain sampler.
+A packed RGBA mask holds coverage, premultiplied authored luminance, vitrification and
+height. The height is signed around half of the coverage and spans half a metre either way.
+Fragments inside a mark read the mask twice more and light the pits, rims, furrows and
+thrown clods from its slope; every other fragment keeps its single read. Glass reads its
+neighbours farther apart, as its highlights would show the steps of an eight-bit height.
+The relief casts no shadow, so its tilt is limited by how directly the sun reaches the
+surface: grazing light would otherwise only brighten it, and rims on banks would glow.
+Impacts never excavate terrain geometry.
+The materials live in `mm-data/data/models/board/textures/terrain/damage/`: laser, PPC and
+ballistic gouges and round variants, missile/artillery blasts, burns and plasma splashes,
+all procedural Material Maker graphs. Each holds four variants of its mark in 512-square
+maps, two by two or one above another for gouges. The attack's result picks the variant,
+the mirroring and, for round marks, the turn, so every client shows the same mark.
+Alpha is coverage, gray is brightness, the heightmap is relief and the ORM's roughness is glass.
+A mark of 1.9 metres' radius has its material's own proportions; relief grows with the square
+root of the radius, so missile pocks stay steep and a Long Tom leaves a wide, shallow bowl.
+The brushes are decoded on the common pool when a board is set up and retained as CPU mip
+chains, so the first shot of a weapon does not wait for its artwork on the render thread.
 Stamping selects a filtered level for the projected footprint and bilinearly samples
-the art instead of generating a procedural silhouette. Ground stamping adds no GPU sampler or
-draw pass. Authored light/dark detail supplies the relief appearance; the shader
-does not differentiate low-resolution mask cells into artificial ridges.
+the art. Ground stamping adds no GPU sampler or draw pass.
 Missing artwork logs a warning and skips that style. All decoded images
 are owned and disposed by the ground-damage renderer. The art directory's README
 documents editing and reload.

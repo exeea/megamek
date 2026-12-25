@@ -341,7 +341,8 @@ vec3 materialEmission(int at, vec2 uv, float lod, float facing, inout vec3 diffu
 // A page denotes a cell on one signed face of one receiver. The sparse directory is built by VulkanDamage.
 // Use gradients of unwrapped world position. The lookup, projection axis and even the layer can change per pixel.
 layout(location=9) flat in int surfaceOwner;
-vec4 surfaceDamage(vec3 normal, vec3 wx, vec3 wy) {
+vec4 surfaceDamage(vec3 normal, vec3 wx, vec3 wy, out vec3 slope) {
+    slope = vec3(0.0);
     vec3 magnitude = abs(normal);
     int axis = magnitude.x >= max(magnitude.y, magnitude.z) ? 0 : magnitude.y >= magnitude.z ? 1 : 2;
     int side = normal[axis] < 0.0 ? axis + 3 : axis;
@@ -362,7 +363,10 @@ vec4 surfaceDamage(vec3 normal, vec3 wx, vec3 wy) {
             vec2 dy = axis == 0 ? wy.yz : axis == 1 ? wy.xz : wy.xy;
             vec2 uv = (fract(p) * GROUND_DAMAGE_INNER + GROUND_DAMAGE_BORDER) / GROUND_DAMAGE_TILE;
             float scale = GROUND_DAMAGE_INNER / (GROUND_DAMAGE_TILE * u_groundDamageGrid.x);
-            return textureGrad(u_groundDamage, vec3(uv, float(page >> 3)), dx * scale, dy * scale);
+            vec2 rise;
+            vec4 scar = scarAt(vec3(uv, float(page >> 3)), mat2(dx * scale, dy * scale), rise);
+            slope = axis == 0 ? vec3(0.0, rise) : axis == 1 ? vec3(rise.x, 0.0, rise.y) : vec3(rise, 0.0);
+            return scar;
         }
         slot = (slot + 1u) & mask;
     }
@@ -1889,17 +1893,19 @@ void main() {
 #endif
         if (slopeNormal.z > .35 && u_groundDamageSize.x > 0.0) {
             mat2 gradient = mat2(wx.xy * vec2(1, -1), wy.xy * vec2(1, -1));
-            vec4 scar = groundDamageAt(world.xy, gradient) * exposed;
+            vec3 slope;
+            vec4 scar = groundDamageAt(world.xy, gradient, slope) * exposed;
             vec3 substrate = base.rgb;
 #ifdef SOIL_PASS
-            if (scar.r > 0.0 && turf.a > .5 && u_mantleSlot >= 0.0) {
+            float sod = remainingTurf * (1.0 - gravelCover);
+            if (scar.r > 0.0 && sod > 0.0 && u_mantleSlot >= 0.0) {
                 vec4 soil = u_terrain[int(u_mantleSlot)];
                 float scale = soil.y / u_metre;
                 vec3 at = vec3(world.xy * vec2(scale, -scale), soil.x);
-                substrate = patchRead(albedoMap, groundPatch(at), gradient * scale).rgb;
+                substrate = mix(substrate, patchRead(albedoMap, groundPatch(at), gradient * scale).rgb, sod);
             }
 #endif
-            scarMaterial(scar, face, substrate, u_normalMaps, base.rgb, N, orm.r, orm.g);
+            scarMaterial(scar, slope * exposed, face, substrate, u_normalMaps, base.rgb, N, orm.r, orm.g);
             orm.b *= 1.0 - scar.r;
         }
         vec2 scorch = groundScorches(world.xy) * exposed;
@@ -1957,9 +1963,10 @@ void main() {
 #ifndef ROAD_PASS
     // The static road range receives ground marks above, never sparse structure damage.
     if (!foliageOnly && u_groundDamageSize.y > 0.0 && surfaceOwner != 0) {
-        vec4 scar = surfaceDamage(gl_FrontFacing ? face : -face, wx, wy);
+        vec3 slope;
+        vec4 scar = surfaceDamage(gl_FrontFacing ? face : -face, wx, wy, slope);
         vec3 substrate = base.rgb;
-        scarMaterial(scar, face, substrate, u_normalMaps, base.rgb, N, orm.r, orm.g);
+        scarMaterial(scar, slope, face, substrate, u_normalMaps, base.rgb, N, orm.r, orm.g);
         orm.b *= 1.0 - scar.r;
         emission *= 1.0 - scar.r;
     }

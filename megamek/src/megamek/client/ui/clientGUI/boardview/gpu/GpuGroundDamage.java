@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
@@ -51,7 +52,17 @@ final class GpuGroundDamage {
     private static final int MAX_EVENTS = UnitPlayback.MAX_PENDING_EVENTS * 2;
     /** An area effect marks every hex in its radius: one attack may leave as many marks as can wait. */
     private static final int MAX_MARKS_PER_EVENT = MAX_PENDING_STAMPS;
-    private static final int MAX_BRUSH_SIZE = 256;
+    /** Every scar material holds this many variants of its mark: two by two, or one above another for gouges. */
+    private static final int VARIANTS = 4;
+    /** The height above or below the ground that the mask's signed eight-bit channel spans. */
+    static final float RELIEF_METRES = .5f;
+    /**
+     * A mark of this radius has its material's own proportions. Relief grows with the square root of the radius, so
+     * a missile's pock stays steep while a Long Tom's crater is a wide, shallow bowl.
+     */
+    private static final float RELIEF_RADIUS_METRES = 1.9f;
+    /** The authored roughness of fully fused ground; 1 is loose earth. */
+    static final float GLASS_ROUGHNESS = .3f;
 
     enum Style {
         LASER("laser-gouge"), PPC("ppc-gouge"), BALLISTIC("ballistic-gouge"),
@@ -62,7 +73,6 @@ final class GpuGroundDamage {
         Style(String file) { this.file = file; }
 
         boolean cut() { return this == LASER || this == PPC || this == BALLISTIC; }
-        boolean thermal() { return this == LASER || this == PPC || this == LASER_BLAST || this == PPC_BLAST || this == PLASMA; }
     }
 
     /**
@@ -97,6 +107,9 @@ final class GpuGroundDamage {
 
         boolean cut() { return style().cut(); }
 
+        /** Chooses the mark's variant and turn, the same on every client. */
+        int seed() { return attack.event.result().id().hashCode() ^ key.hashCode(); }
+
         /** Within 45 degrees of the receiving triangle's normal, use a round impact of the same material. */
         Style style(BoardSurface.Face face) {
             var normal = face.b().cpy().sub(face.a()).crs(face.c().x - face.a().x,
@@ -125,8 +138,6 @@ final class GpuGroundDamage {
         }
 
         boolean burn() { return style() == Style.BURN; }
-
-        boolean thermal() { return style().thermal(); }
 
         float radius() {
             return radius(style());
@@ -165,7 +176,7 @@ final class GpuGroundDamage {
                 return Math.clamp(.4f + .6f * (float) damage / FUEL_AIR_DARKEST_DAMAGE, .4f, 1);
             }
             // A readable burn, lighter than an opaque crater; damage changes the footprint only.
-            return burn() ? .65f : 1;
+            return burn() ? .9f : 1;
         }
 
         /** Whether the mark is a fuel-air round's charring of one hex in its radius. */
@@ -178,9 +189,9 @@ final class GpuGroundDamage {
     private record Mask(int width, int height, int[] texels) {
         Mask(int width, int height) { this(width, height, new int[width * height]); }
     }
-    /** Texture storage may be square; the trimmed artwork keeps its physical canvas proportions. */
-    private record BrushArt(List<Mask> levels, float aspect) { }
-    private final Map<Style, BrushArt> brushes = new EnumMap<>(Style.class);
+    /** Each variant's mip chain, the mark's height over its length, and its relief's full range over its radius. */
+    private record BrushArt(List<List<Mask>> variants, float aspect, float relief) { }
+    private final Map<Style, CompletableFuture<BrushArt>> brushes = new EnumMap<>(Style.class);
     private record Stamp(int level, Vector3 point, float radius, float angle, Style style, int seed, float strength) { }
     private final ArrayDeque<Stamp> pending = new ArrayDeque<>();
     /** The tile of the oldest waiting mark that painting resumes from: 0 until a mark spans frames. */
@@ -238,7 +249,9 @@ final class GpuGroundDamage {
     }
 
     static final String SHADER_DEFINES = "#define GROUND_DAMAGE_TILE " + TILE_SIZE
-          + ".0\n#define GROUND_DAMAGE_INNER " + TILE_INTERIOR + ".0\n#define GROUND_DAMAGE_BORDER " + TILE_BORDER + ".0\n";
+          + ".0\n#define GROUND_DAMAGE_INNER " + TILE_INTERIOR + ".0\n#define GROUND_DAMAGE_BORDER " + TILE_BORDER
+          + ".0\n#define SCAR_RELIEF " + RELIEF_METRES + "\n#define SCAR_GLASS_ROUGHNESS " + GLASS_ROUGHNESS
+          + "\n#define SCAR_PAGE_METRES " + TILE_METRES * TILE_SIZE / TILE_INTERIOR + "\n";
 
     float width() { return worldWidth; }
     int marks() { return marks; }
@@ -554,17 +567,15 @@ final class GpuGroundDamage {
             return;
         }
         var style = impact.style(face);
-        if (brushes.computeIfAbsent(style, GpuGroundDamage::loadBrush).levels().isEmpty()) { return; }
-        int seed = impact.attack().event.result().id().hashCode() ^ impact.key().hashCode();
+        if (art(style).variants().isEmpty()) { return; }
         var incoming = impact.incoming();
-        float dx = incoming.x, dy = incoming.y;
-        float length = (float) Math.hypot(dx, dy);
-        float angle = length < .001f ? UnitAttack.noise(seed) * MathUtils.PI2 : MathUtils.atan2(dy, dx);
+        // Only a gouge keeps the shot's direction; its brush turns a round mark.
+        float angle = style.cut() ? MathUtils.atan2(incoming.y, incoming.x) : 0;
         if (pending.size() >= MAX_PENDING_STAMPS) {
             pending.removeFirst();
             resumeTile = 0;
         }
-        pending.addLast(new Stamp(tile.elevation(), stampAt.cpy(), impact.radius(style), angle, style, seed,
+        pending.addLast(new Stamp(tile.elevation(), stampAt.cpy(), impact.radius(style), angle, style, impact.seed(),
               impact.strength()));
         if (isArtillery(impact) && !awaited.containsKey(impact.attack())) {
             // An area round's mark clears the dressing of the hex it lands on and, with it, of the rest of the round's
@@ -710,7 +721,11 @@ final class GpuGroundDamage {
         }
         for (int i = 0; i < pages; i++) { directory.add(blank()); }
         dirtyDirectory.set(0, pages);
+        // Decoded ahead of the first shot, which would otherwise wait for its brush on the render thread.
+        for (Style style : Style.values()) { brushes.put(style, GpuAssets.pooled(() -> loadBrush(style))); }
     }
+
+    private BrushArt art(Style style) { return GpuAssets.joined(brushes.get(style)); }
 
     /** Zero-filled, big-endian RGBA for both byte uploads and packed texel writes. */
     private static ByteBuffer blank() {
@@ -730,21 +745,32 @@ final class GpuGroundDamage {
         marks++;
     }
 
-    record Brush(Mask image, float aspect, float mirror, float strength) {
+    /** One variant at the mark's size. Round marks are turned; a gouge keeps the shot's direction and is mirrored. */
+    record Brush(Mask image, float aspect, float cos, float sin, float mirror, float relief, float strength) {
         int sample(float u, float v) {
             if (Math.abs(u) > 1 || Math.abs(v) > 1) { return 0; }
-            return filtered(image, (u * .5f + .5f) * image.width - .5f, (.5f - v * mirror * .5f) * image.height - .5f);
+            float x = u * cos - v * sin, y = (u * sin + v * cos) * mirror;
+            if (Math.abs(x) > 1 || Math.abs(y) > 1) { return 0; }
+            int sample = filtered(image, (x * .5f + .5f) * image.width - .5f, (.5f - y * .5f) * image.height - .5f);
+            // Undisturbed ground lies at half of the coverage; scale the height's distance from it.
+            float coverage = sample >>> 24, level = coverage * .5f;
+            int height = Math.round(Math.clamp(level + ((sample & 255) - level) * relief, 0, coverage));
+            return sample & 0xFFFFFF00 | height;
         }
     }
 
     Brush brush(Style style, float radius, float strength, int seed) {
-        var art = brushes.computeIfAbsent(style, GpuGroundDamage::loadBrush);
-        if (art.levels().isEmpty()) { return null; }
-        var levels = art.levels();
+        var art = art(style);
+        if (art.variants().isEmpty()) { return null; }
+        var levels = art.variants().get((int) (UnitAttack.noise(seed) * VARIANTS));
         int lod = 0;
         float diameter = 2 * radius * TILE_INTERIOR / tileWorldSize;
         while (lod + 1 < levels.size() && levels.get(lod).width > diameter * 2) { lod++; }
-        return new Brush(levels.get(lod), art.aspect(), (seed & 1) == 0 ? 1 : -1, strength);
+        float turn = style.cut() ? 0 : UnitAttack.noise(~seed) * MathUtils.PI2;
+        float metres = radius * TILE_METRES / tileWorldSize;
+        float relief = art.relief() * (float) Math.sqrt(RELIEF_RADIUS_METRES * metres) / (2 * RELIEF_METRES);
+        return new Brush(levels.get(lod), art.aspect(), MathUtils.cos(turn), MathUtils.sin(turn),
+              (seed & 1) == 0 ? 1 : -1, relief, strength);
     }
 
     static void blend(Tile tile, int x, int y, int sample, float strength) {
@@ -829,7 +855,7 @@ final class GpuGroundDamage {
                             page.putInt(address * 4, (layer & 255) << 24 | (layer >>> 8) << 16 | kept);
                             dirtyDirectory.set(key / (TILE_SIZE * TILE_SIZE));
                         }
-                        // Premultiplied coverage, authored luminance, gloss and relief; newer art blends over older art.
+                        // Premultiplied coverage, luminance, glass and height; newer marks blend over older ones.
                         for (int y = Math.max(by, y0); y < Math.min(by + step, y1 + 1); y++) {
                             for (int x = Math.max(bx, x0); x < Math.min(bx + step, x1 + 1); x++) {
                                 blend(tile, x, y, sample, mark.strength());
@@ -861,8 +887,7 @@ final class GpuGroundDamage {
     private int waitingTiles() {
         Set<Integer> keys = new HashSet<>();
         for (Stamp mark : pending) {
-            var art = brushes.get(mark.style());
-            float extent = mark.radius() * Math.max(1, art == null ? 1 : art.aspect());
+            float extent = mark.radius() * Math.max(1, art(mark.style()).aspect());
             int[] range = tileRange(mark.point(), extent, extent);
             for (int ty = range[2]; ty <= range[3]; ty++) {
                 for (int tx = range[0]; tx <= range[1]; tx++) {
@@ -874,67 +899,60 @@ final class GpuGroundDamage {
         return keys.size();
     }
 
-    /** Editable RGBA artwork: alpha is coverage; dark values are char/melt, light values disturbed debris. */
+    /**
+     * A scar material: its alpha is coverage, its grey is the ground's brightness (half leaves it unchanged), its
+     * heightmap, where present, the relief around the ground and its roughness fused glass from loose earth.
+     */
     private static BrushArt loadBrush(Style style) {
-        String material = "terrain/damage/" + style.file;
+        String name = "terrain/damage/" + style.file;
         try {
-            var source = GpuMaterialMaps.packPixels(GpuMaterialMaps.board(material), GpuMaterialMaps.Layout.COLOR);
-            var rgba = ByteBuffer.wrap(source.bytes()).asIntBuffer();
-            int left = source.width(), top = source.height(), right = -1, bottom = -1;
-            for (int y = 0; y < source.height(); y++) {
-                for (int x = 0; x < source.width(); x++) {
-                    // Almost-transparent export residue must not determine a weapon's visible size.
-                    if ((rgba.get(y * source.width() + x) & 255) < 16) { continue; }
-                    left = Math.min(left, x); right = Math.max(right, x);
-                    top = Math.min(top, y); bottom = Math.max(bottom, y);
+            var material = GpuMaterialMaps.board(name);
+            var color = GpuMaterialMaps.packPixels(material, GpuMaterialMaps.Layout.COLOR);
+            var relief = material.heightmap() == null ? null
+                  : GpuMaterialMaps.packPixels(material, GpuMaterialMaps.Layout.RELIEF);
+            int columns = style.cut() ? 1 : 2, rows = VARIANTS / columns;
+            int width = color.width() / columns, height = color.height() / rows;
+            List<List<Mask>> variants = new ArrayList<>();
+            for (int variant = 0; variant < VARIANTS; variant++) {
+                var mask = new Mask(width, height);
+                int first = variant / columns * height * color.width() + variant % columns * width;
+                for (int i = 0; i < mask.texels.length; i++) {
+                    int pixel = first + i / width * color.width() + i % width;
+                    float alpha = color.value(pixel, 3) / 255f;
+                    float shade = color.value(pixel, 0) / 255f;
+                    float glass = relief == null ? 0 : (1 - relief.value(pixel, 1) / 255f) / (1 - GLASS_ROUGHNESS);
+                    float level = relief == null ? .5f : relief.value(pixel, 0) / 255f;
+                    // Premultiply coverage before filtering, avoiding dark fringes from transparent texels.
+                    mask.texels[i] = channel(alpha) << 24 | channel(alpha * shade) << 16
+                          | channel(alpha * glass) << 8 | channel(alpha * level);
                 }
+                variants.add(levels(mask));
             }
-            if (right < left) { throw new IllegalArgumentException("Empty scar artwork"); }
-            var mask = new Mask(right - left + 1, bottom - top + 1);
-            // Gouges retain their authored 4:1 canvas even when exported to a square texture.
-            // Empty margins are measured as fractions of that canvas, before selecting mip levels.
-            float aspect = (float) mask.height / mask.width;
-            if (style.cut()) { aspect *= .25f * source.width() / source.height(); }
-            float depth = switch (style) {
-                case BURN -> 0;
-                case PLASMA -> .18f;
-                case LASER, LASER_BLAST -> .55f;
-                case PPC, PPC_BLAST -> .65f;
-                default -> 1;
-            };
-            for (int y = 0; y < mask.height; y++) {
-                for (int x = 0; x < mask.width; x++) {
-                    int color = rgba.get((top + y) * source.width() + left + x);
-                    float alpha = (color & 255) / 255f;
-                    float shade = ((color >>> 24) * .2126f + (color >>> 16 & 255) * .7152f
-                          + (color >>> 8 & 255) * .0722f) / 255;
-                    float glass = style.thermal() ? alpha * (1 - .65f * shade) : 0;
-                    float relief = alpha * (1 - shade) * depth;
-                    // Premultiply coverage before filtering, avoiding dark fringes from transparent RGB.
-                    mask.texels[y * mask.width + x] = channel(alpha) << 24 | channel(alpha * shade) << 16
-                          | channel(glass) << 8 | channel(relief);
-                }
-            }
-            // Prefilter stamps as well as the final board mask: bilinear sampling a large source alone aliases.
-            var levels = new ArrayList<Mask>();
-            while (true) {
-                if (mask.width <= MAX_BRUSH_SIZE && mask.height <= MAX_BRUSH_SIZE) { levels.add(mask); }
-                if (mask.width == 1 && mask.height == 1) { break; }
-                var next = new Mask(Math.max(1, mask.width / 2), Math.max(1, mask.height / 2));
-                for (int y = 0; y < next.height; y++) {
-                    for (int x = 0; x < next.width; x++) {
-                        next.texels[y * next.width + x] = filtered(mask, (x + .5f) * mask.width / next.width - .5f,
-                              (y + .5f) * mask.height / next.height - .5f);
-                    }
-                }
-                mask = next;
-            }
-            if (!style.cut()) { aspect = (float) levels.getFirst().height / levels.getFirst().width; }
-            return new BrushArt(List.copyOf(levels), aspect);
+            // Godot gives a heightmap's range in hundredths of the texture's width, here over one mark's radius.
+            float range = relief == null ? 0 : material.heightmapScale() / 100 * 2 * columns;
+            return new BrushArt(variants, (float) height / width, range);
         } catch (RuntimeException error) {
-            LOGGER.warn("Could not load ground scar {}: {}", material, error.getMessage());
-            return new BrushArt(List.of(), 1);
+            LOGGER.warn("Could not load ground scar {}: {}", name, error.getMessage());
+            return new BrushArt(List.of(), 1, 0);
         }
+    }
+
+    /** Prefiltered stamps: bilinear sampling of a large source alone aliases. */
+    private static List<Mask> levels(Mask mask) {
+        var levels = new ArrayList<Mask>();
+        levels.add(mask);
+        while (mask.width > 1 || mask.height > 1) {
+            var next = new Mask(Math.max(1, mask.width / 2), Math.max(1, mask.height / 2));
+            for (int y = 0; y < next.height; y++) {
+                for (int x = 0; x < next.width; x++) {
+                    next.texels[y * next.width + x] = filtered(mask, (x + .5f) * mask.width / next.width - .5f,
+                          (y + .5f) * mask.height / next.height - .5f);
+                }
+            }
+            levels.add(next);
+            mask = next;
+        }
+        return levels;
     }
 
     private static int filtered(Mask mask, float x, float y) {
