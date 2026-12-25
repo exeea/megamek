@@ -66,17 +66,23 @@ FieldFloor fieldFloor(vec2 worldXY, vec2 dx, vec2 dy, float pixelSize, float vie
     float visible = 1.0 - smoothstep(.25, .8, rowWidth);
     float ridge = .5 + .5 * cos(row * 6.2831853);
 
+    // The turf works its way in between the outer rows, so a field ends in lobes and not on a line.
+    float ragged = .6 * broad + .4 * biomeNoise(worldXY / 1.4 - 9.0) - .5;
+    fringe = clamp(fringe + 3.4 * ragged * fringe * (1.0 - fringe), 0.0, 1.0);
+    cover = min(cover, fringe);
+
     vec3 earth = cropEarth(soilHeight) * mix(.78, 1.20, grain);
     float amount = materialWeights(vec4(1.0 - fringe, fringe, 0.0, 0.0),
           vec4(materialHeight, soilHeight, 0.0, 0.0)).y * tilled;
     // Across the screen the view's tilt does not foreshorten the ground. Use the plants' own fade there.
     float thinned = 1.0 - cropPlants(CROP_HEX_METRES / max(length(dx), 1e-4));
-    float canopy = thinned * smoothstep(1.6 - soft, 2.8 + soft, headland) * cover / max(fringe, .0001) * .95;
+    bool maize = (code & 1) == 1;
+    float canopy = max(thinned, maize ? 0.0 : .6) * smoothstep(1.6 - soft, 2.8 + soft, headland)
+          * cover / max(fringe, .0001) * .95;
     vec2 slope = direction * sin(row * 6.2831853) * .3 * visible * cover * tilled;
     if (canopy > 0.0) {
         float tilt = sqrt(max(0.0, 1.0 - viewZ * viewZ));
-        bool maize = (code & 1) == 1;
-        earth = mix(earth, cropCanopy(maize, broad, tilt), canopy);
+        earth = mix(earth, cropCanopy(maize, broad, tilt) * mix(.62, 1.0, thinned), canopy);
         // As the stalks thin out, carry their gust through the canopy highlights. The soil and headlands stay still.
         float bend = maize ? .055 : .16;
         slope += u_wind.xy * (bend * amount * canopy * canopyWind(worldXY, pixelSize));

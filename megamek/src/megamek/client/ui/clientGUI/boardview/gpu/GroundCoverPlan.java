@@ -40,7 +40,8 @@ final class GroundCoverPlan {
     private static final float[][] TUSSOCK = { { 10, 0, 0, 0, .25f, .5f, .5f, .5f, .75f } };
     private static final float[][] WHEAT = { { 1, 0, 0, 0, .45f, .8f, .8f, .96f, .83f, .96f, .96f } };
     private static final float[][] MAIZE = {
-          { 2, 0, 0, 0, .3f, .55f, .6f, .9f, .9f }, leaf(3), leaf(4), leaf(5), leaf(6), leaf(7), leaf(8) };
+          { 2, 0, 0, 0, .3f, .55f, .6f, .9f, .9f },
+          leaf(3), leaf(4), leaf(5), leaf(6), leaf(7), leaf(8), leaf(9), leaf(10), leaf(11) };
 
     private static float[] leaf(int part) { return new float[] { part, 0, 0, 0, .3f, .5f, .6f, .5f, .85f }; }
 

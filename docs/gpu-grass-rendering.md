@@ -78,7 +78,7 @@ candidates and a pan other tiles, so neither moves a blade.
 | Grass (part 0) | 448 tall blades and up to 3,584 shorter meadow leaves | Red controls the meadow. Green controls the tundra sward, which uses only the first 448 candidates. |
 | Tussock (part 10) | 2 tufts of 112 blades, a blade of each in turn | A tuft stands anywhere in its half of the tile, carried up to 5 m by a slow drift (`coverNoise`) that gathers tufts into loose clusters, where the map's blue is over one half. |
 | Wheat (part 1) | 448 stalks | The map's alpha is .6 or more, in a wheat parcel, clear of its headland. |
-| Maize (parts 2 to 8) | 50: two a cell of 1.6 m, the cells in an order of the tile's own | The two plants of its parcel's planted rows nearest the cell's centre, each if it lies in the cell. |
+| Maize (parts 2 to 11) | 50: two a cell of 1.6 m, the cells in an order of the tile's own | The two plants of its parcel's planted rows nearest the cell's centre, each if it lies in the cell. |
 
 The ground map supplies the root height and rejects steep steps. Tall grass
 appears between 120 and 500 pixels per hex. Each square metre gets a clump

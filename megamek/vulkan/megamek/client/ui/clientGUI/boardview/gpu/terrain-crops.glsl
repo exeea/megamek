@@ -10,19 +10,22 @@ const vec2 WHEAT_EAR = vec2(.81, .97);
 
 vec3 cropStalk(bool maize, float tone) {
     return maize ? mix(toLinear(vec3(.40, .48, .22)), toLinear(vec3(.50, .56, .28)), tone)
-          : mix(toLinear(vec3(.52, .44, .26)), toLinear(vec3(.64, .55, .33)), tone);
+          : mix(toLinear(vec3(.56, .46, .26)), toLinear(vec3(.72, .60, .36)), tone);
 }
 
 // A maize leaf, yellowing toward its tip (0 at its node, 1 at its tip).
 vec3 cropLeaf(float tone, float tip) {
-    return mix(mix(toLinear(vec3(.33, .45, .17)), toLinear(vec3(.46, .55, .25)), tone), toLinear(vec3(.62, .58, .28)),
-          smoothstep(.7, 1.0, tip) * .6);
+    return mix(mix(toLinear(vec3(.25, .39, .15)), toLinear(vec3(.41, .53, .23)), tone), toLinear(vec3(.60, .54, .30)),
+          smoothstep(.7, 1.0, tip) * .7);
 }
+
+// Plants cast no shadow on their own stand: the light left at a height up them, 0 to 1.
+float cropShade(float height) { return mix(.34, 1.0, smoothstep(.05, .85, height)); }
 
 // Wheat's ear; maize's tassel.
 vec3 cropHead(bool maize, float tone) {
     return maize ? mix(toLinear(vec3(.58, .48, .30)), toLinear(vec3(.70, .58, .36)), tone)
-          : mix(toLinear(vec3(.66, .55, .32)), toLinear(vec3(.80, .68, .42)), tone);
+          : mix(toLinear(vec3(.70, .56, .31)), toLinear(vec3(.88, .74, .45)), tone);
 }
 
 // The tilled earth between a field's plants (terrain-biome.glsl).
@@ -30,11 +33,12 @@ vec3 cropEarth(float tone) { return mix(toLinear(vec3(.20, .14, .075)), toLinear
 
 // A stand's mean colour from above once its plants are a pixel or less (terrain-biome.glsl): maize's leaves, darker
 // between the rows, with a few specks of tassel; wheat's ears over its stalks and the shadowed earth between them, which
-// shows less as the view leaves the vertical.
+// shows less as the view leaves the vertical. Straw covers most of the earth between standing wheat too.
 vec3 cropCanopy(bool maize, float tone, float tilt) {
-    return maize ? mix(cropLeaf(tone, .3) * .86, cropHead(true, tone), .04)
-          : mix(mix(toLinear(vec3(.15, .11, .06)), cropStalk(false, tone) * .62, mix(.3, .6, tilt)), cropHead(false, tone),
-                .27);
+    return maize ? mix(cropLeaf(tone, .3) * cropShade(.62), cropHead(true, tone), .04)
+          : mix(mix(toLinear(vec3(.15, .11, .06)), cropStalk(false, tone) * .62, mix(.5, .7, tilt)),
+                cropHead(false, tone),
+                .42);
 }
 
 // The share of a field's plants standing at this projected size: all of them above CROP_KEEP, fewer as they shrink,

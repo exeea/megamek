@@ -24,11 +24,17 @@ void main() {
 #ifdef REED_PASS
     const bool grounded = false;
 #else
-    // Grass follows the ground normal on both sides. Crop ribbons tilt their visible normal up.
+    // Grass follows the ground normal on both sides, and a crop's round stems and ears light alike from every side.
+    // Crop ribbons tilt their visible normal up.
     bool grounded = v_coverData.x < .5;
 #endif
     vec3 V = towardEye(world);
-    vec3 leaf = normalize(direction) * (gl_FrontFacing || grounded ? 1.0 : -1.0);
+#ifdef REED_PASS
+    bool turns = true;
+#else
+    bool turns = v_coverData.x > 1.0;
+#endif
+    vec3 leaf = normalize(direction) * (gl_FrontFacing || !turns ? 1.0 : -1.0);
     vec3 N = grounded ? leaf : normalize(mix(vec3(0.0, 0.0, 1.0), leaf, .45));
     float facing = dot(N, V);
     if (grounded && facing < .05) { N = normalize(N + V * (.05 - facing)); }
@@ -46,6 +52,12 @@ void main() {
     vec3 dx = dFdx(world), dy = dFdy(world);
     vec3 face = visibleFace(dx, dy, V);
     if (!grounded) { N = shadingNormal(N, face, V); }
+
+    // A maize leaf's pale midrib, no finer than a pixel.
+    float rib = abs(v_coverData.x - 2.0), fine = fwidth(v_coverData.x);
+    vec3 pigment = v_coverData.x <= 1.0 ? pigment
+          : mix(pigment, pigment * vec3(1.7, 1.55, 1.9),
+                (1.0 - smoothstep(.05, .09 + fine, rib)) * min(1.0, .14 / max(fine, .001)));
 
     // Filter the root's finish by the blade's screen footprint. Crops keep their dry leaf finish.
     float rough = .86;

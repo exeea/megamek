@@ -27,8 +27,8 @@ world splits into north-south strips about 90 m wide, and each strip into
 parallelograms by cuts about 75 m apart at 30° to the x axis, rising or falling
 per strip, so every parcel edge runs along one of the board's road directions.
 Widths and spacings are jittered. A parcel's look depends only on where it is;
-the FIELD hexes decide only where planted ground lies, and its outer edge keeps
-the usual coverage fade. Each parcel grows its own crop, wheat or maize, so
+the FIELD hexes decide only where planted ground lies. Its outer edge wanders a couple of
+metres either way of the hex line and ends in lobes of turf (`terrainCoverage`, `cropEarth`). Each parcel grows its own crop, wheat or maize, so
 every planted field stands full, 0.9 levels tall, with rows along one of its edges.
 Neighbouring parcels meet at a grass headland 2.4 m wide, at least a pixel at any
 zoom. The ground
@@ -84,18 +84,22 @@ Plants stand on medium and full terrain detail only, which a chunk keeps down to
 pixels per hex.
 
 **Plants.** Wheat stalks stand anywhere in their parcels, as many candidates per
-hex as the grass's (4096): each a stiff ribbon with its ear between 81% and 97% of
-its height and the awns closing it. Maize stands on the planted rows 1.25 m apart,
-alternate rows staggered by half a step, each plant with a hashed rank: a stalk
-with six leaves alternating up it, arching out and drooping at their tips, and a
-thin tassel above. The grass engine draws a prefix by rank
+hex as the grass's (4096): each a ribbon leaning up to a third of its height, its ear
+between 81% and 97% of that height, tapering into the awns. Maize stands on the planted rows
+1.25 m apart, alternate rows staggered by half a step, each plant with a hashed rank: a stalk
+with nine leaves alternating up it and a thin tassel above. The leaves arch out and droop at
+their tips, the lowest the most, and each is folded along a pale midrib (`cover.frag`). Stems
+and ears light alike from every side; only maize's leaves turn their lighting with their face.
+Plants cast no shadow on their own stand, so `cropShade` darkens them down to a third at the
+ground. Both crops stand 0.9 of a level tall: planted fields rise one level above their hex. The grass engine draws a prefix by rank
 (`GpuBiomeVegetation.plantStalks`). Below its keep size the share of a field's
 plants drawn falls with the hex's projected size, and each survivor widens by the
 same factor (`terrain-crops.glsl`), so the stand keeps its cover, colour and
 grain while its instances thin out: the field looks the same as it shrinks. The
 last plant of the prefix widens in rather than appearing at once.
 
-**Ground.** Between the plants the field is tilled earth (`cropEarth`). As the
+**Ground.** Between maize the field is tilled earth (`cropEarth`), and between wheat that earth
+under shaded straw. As the
 plants thin out, from 40 to 24 projected pixels per hex, it takes the stand's mean
 colour from above, so the field keeps its colour without them.
 

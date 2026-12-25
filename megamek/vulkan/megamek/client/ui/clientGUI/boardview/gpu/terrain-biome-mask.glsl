@@ -96,6 +96,9 @@ void terrainCoverage(vec3 world, float edge, float waterLevel, float fineMix, ou
     // Keep this field independent of screen derivatives so vegetation can use it on the CPU as well.
     float tundraDown = mix(1.4, max(3.6, u_levelHeight / u_metre * 1.4), smoothstep(.15, .85, edgeNoise));
     float total = 0.0, fieldTotal = 0.0, fringeTotal = 0.0;
+    // A field's border swings some metres either way of the hex line, as a plough turns.
+    vec2 tilled = world.xy + 3.4 * (vec2(biomeNoise(world.xy / 17.0 - 23.0), biomeNoise(world.xy / 17.0 + 37.0)) - .5)
+          + 1.3 * (vec2(edgeNoise, biomeNoise(world.xy / 2.6 - 11.0)) - .5);
     for (int dx = -1; dx <= 1; dx++) {
         int x = column + dx;
         float parity = mod(float(x), 2.0);
@@ -105,8 +108,9 @@ void terrainCoverage(vec3 world, float edge, float waterLevel, float fineMix, ou
             vec2 center = boardHexCenter(x, y);
             float distance = biomeHexDistance(world.xy - center);
             float w = 1.0 - smoothstep(-edge, edge, distance);
-            float fw = 1.0 - smoothstep(-2.2, 2.2, distance);
-            float bw = 1.0 - smoothstep(-4.5, 4.5, distance + (edgeNoise - .5) * 2.0);
+            float fieldDistance = biomeHexDistance(tilled - center);
+            float fw = 1.0 - smoothstep(-2.4, 1.6, fieldDistance);
+            float bw = 1.0 - smoothstep(-2.8, 2.6, fieldDistance);
             float lw = aqueous ? 1.0 - smoothstep(-5.0, 5.0, biomeHexDistance(mixed - center)) : 0.0;
             // Fold narrow pigment filaments through the mixing band; uniform interiors remain unchanged.
             lw = clamp(lw + 4.0 * lw * (1.0 - lw) * .13 * sin(lw * 42.0 + filament) * fineMix, 0.0, 1.0);
