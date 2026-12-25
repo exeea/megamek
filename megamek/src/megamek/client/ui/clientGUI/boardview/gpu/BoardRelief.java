@@ -233,7 +233,7 @@ final class BoardRelief {
 
     /** Surface kinds written into the rendered vertex data. */
     enum Kind {
-        GROUND, SUBMERGED_CLIFF, PLANT, LEAF, CLIFF, PIT_WALL, PIT, ROCK;
+        GROUND, SUBMERGED_CLIFF, PLANT, CLIFF, PIT_WALL, PIT, ROCK;
 
         boolean cliff() { return this == CLIFF || this == PIT_WALL; }
     }
@@ -4984,7 +4984,7 @@ final class BoardRelief {
             } else if (room < size * .55f) { continue; }
             int variant = self.ix() * 31 + self.iy() * 17 + i;
             TerrainLod lod = tile.liquid().present() ? TerrainLod.FULL : detail;
-            BoardShape rock = outcrop ? BoardRocks.outcrop(variant, lod) : BoardRocks.rock(family, variant, lod);
+            BoardShape rock = outcrop ? BoardRocks.outcrop(variant, lod, size) : BoardRocks.rock(family, variant, lod, size);
             // Bedding strikes alike across neighbouring hexes and turns slowly over the board.
             // Capture supplies the common fracture direction and each fragment's local variation.
             float turn = (float) Math.toRadians(feature.rotation());
@@ -5123,7 +5123,7 @@ final class BoardRelief {
                       : lerp(.7f, 1.8f, big) * (1 + .3f * (apron - 1)) * (1 + .4f * (fallen - 1))) * (.35f + 1.15f * r * r);
                 // The largest pieces on a high cliff can survive as whole ledges among the scree.
                 size *= 1 + .55f * big * smooth((r - .9f) * 10);
-                BoardShape rock = BoardRocks.rock(family, random.nextInt(64), detail);
+                BoardShape rock = BoardRocks.rock(family, random.nextInt(64), detail, size);
                 float length = size * (1f + .7f * random.nextFloat()), width = size * (.55f + .45f * random.nextFloat());
                 float height = size * (.35f + .75f * random.nextFloat());
                 if (fragment) {
@@ -5285,7 +5285,7 @@ final class BoardRelief {
                     base = new Vector3(ax + (bx - ax) * along - ox * out, ay + (by - ay) * along - oy * out, 0);
                     base.z = BoardSurface.sampleHeight(bed, base.x, base.y, self.level() * BoardGeometry.level());
                 }
-                BoardShape rock = BoardRocks.rock(family, random.nextInt(64), detail);
+                BoardShape rock = BoardRocks.rock(family, random.nextInt(64), detail, size);
                 float width = size * (.6f + .4f * random.nextFloat()), height = size * (.5f + .5f * random.nextFloat());
                 base.z -= height * .3f;
                 if (Math.hypot(base.x - anchor.x, base.y - anchor.y) - size < BoardGeometry.width() * .2f
@@ -5447,7 +5447,7 @@ final class BoardRelief {
             if (margin(base.x, base.y, edge) < size * .36f
                   || Math.hypot(base.x - anchor.x, base.y - anchor.y) - size < BoardGeometry.width() * .2f) { continue; }
             // Running water rounds the loose stones even where the intact plateau breaks into blocks.
-            BoardShape rock = BoardRocks.rock(false, random.nextInt(64), detail);
+            BoardShape rock = BoardRocks.rock(false, random.nextInt(64), detail, size);
             place(destination, rock, base, turn + random.nextFloat() - .5f, size, size * 1.08f,
                   height / rock.height(), Kind.ROCK, edge);
         }
@@ -5472,8 +5472,10 @@ final class BoardRelief {
         Vector3 anchor = new Vector3(BoardGeometry.centerX(tile.coords()), BoardGeometry.centerY(tile.coords()), 0);
         Random random = new Random(tile.coords().getX() * 73_856_093L ^ tile.coords().getY() * 19_349_663L ^ 0x5f1e1dL);
         float m = metres(1);
-        int stones = Math.round(ROCKS[self.family()].stones() * (.3f + 1.4f * random.nextFloat()));
-        int shrubs = Math.round(ROCKS[self.family()].shrubs() * (.3f + 1.4f * random.nextFloat()));
+        int stones = Math.round(ROCKS[self.family()].stones() * (.3f + 1.4f * random.nextFloat())
+              * BoardScatter.patch(tile.coords(), true));
+        int shrubs = Math.round(ROCKS[self.family()].shrubs() * (.3f + 1.4f * random.nextFloat())
+              * BoardScatter.patch(tile.coords(), false));
         // Nothing grows on airless ground (BoardScene.Tile.lunar): the same stones lie there alone.
         if (tile.barren()) { shrubs = 0; }
         // A short stand of low growth follows the moist side of a meadow. Reserve the
@@ -5481,8 +5483,11 @@ final class BoardRelief {
         int stand = 7;
         int plants = streamBanks != null && !tile.barren() && ROCKS[self.family()] == EARTH
               ? stand * streamBanks.size() : 0;
+        // Stones and shrubs each gather on one side of the hex, the first piece of either the largest.
+        float stoneSide = random.nextFloat() * (float) Math.PI * 2;
+        float shrubSide = random.nextFloat() * (float) Math.PI * 2;
         for (int i = 0; i < stones + shrubs + plants; i++) {
-            boolean shrub = i >= stones;
+            boolean shrub = i >= stones, largest = i == 0 || i == stones;
             int bank = i - stones - shrubs;
             float angle, radius;
             if (bank >= 0) {
@@ -5491,17 +5496,17 @@ final class BoardRelief {
                       + .115f * (bank % stand - stand / 2) + .11f * (random.nextFloat() - .5f);
                 radius = m * (8.5f + 4.1f * random.nextFloat());
             } else {
-                angle = random.nextFloat() * (float) Math.PI * 2;
+                angle = (shrub ? shrubSide : stoneSide) + .9f * (random.nextFloat() - random.nextFloat());
                 radius = BoardGeometry.width() * (.24f + .2f * random.nextFloat());
             }
             float x = anchor.x + radius * (float) Math.cos(angle), y = anchor.y + radius * (float) Math.sin(angle);
-            float r = random.nextFloat();
-            float size = m * (shrub ? .7f + .5f * r : .35f + 1.1f * r * r);
+            float r = largest ? .55f + .45f * random.nextFloat() : .75f * random.nextFloat();
+            float size = m * (.35f + 1.1f * r * r);
             float turn = random.nextFloat() * (float) Math.PI * 2;
             int variant = random.nextInt(64);
             BoardShape rock = shrub ? BoardScatter.bush(tile.surface(), variant)
                   : BoardScatter.rock(tile.surface(), variant, false);
-            float scale = shrub ? BoardScatter.bushScale(rock, .7f + .5f * r) : size * .8f;
+            float scale = shrub ? BoardScatter.bushScale(rock, .4f + r) : size * .8f;
             if (bank >= 0) { scale *= .54f + .40f * r; }
             // Wholly inside this hex and on its own top, so no neighbour's ground or picking ever meets half of it and
             // nothing hangs over a receding rim.
@@ -5832,52 +5837,29 @@ final class BoardRelief {
             stones.add(new Stone(base.x, base.y, base.z, turn, radius, height, variant, false));
             stoneDiameter = Math.max(stoneDiameter, (float) Math.hypot(2 * radius, height));
         }
-        if (kind == Kind.ROCK) {
-            // Adjacent facets share both position and shade. Transform each corner just once per placement.
-            var solid = rock.solid();
-            var points = new Vector3[solid.points().length];
-            for (int i = 0; i < points.length; i++) {
-                var q = solid.points()[i];
-                var n = solid.normals()[i];
-                float x = q.x * sx, y = q.y * sy, z = q.z * sz;
-                float vertical = sz;
-                if (footing > 0) {
-                    float depth = rock.height() * .48f, t = Math.clamp(q.z / depth, 0, 1);
-                    z += footing * smooth(t);
-                    vertical += footing * 6 * t * (1 - t) / depth;
-                }
-                points[i] = new Vector3(base.x + c * x - s * y, base.y + s * x + c * y, base.z + z);
-                float nx = n.x / sx, ny = n.y / sy;
-                var normal = new Vector3(c * nx - s * ny, s * nx + c * ny, n.z / vertical).nor();
-                float occlusion = solid.exposure()[i] * (.45f + .55f * smooth(z / (height * .7f)));
-                shades.put(points[i], new Shade(normal, kind, occlusion, self.level(), z / m, (height - z) / m, tint));
+        // Adjacent facets share both position and shade. Transform each corner just once per placement.
+        var solid = rock.solid();
+        var points = new Vector3[solid.points().length];
+        for (int i = 0; i < points.length; i++) {
+            var q = solid.points()[i];
+            var n = solid.normals()[i];
+            float x = q.x * sx, y = q.y * sy, z = q.z * sz;
+            float vertical = sz;
+            if (footing > 0) {
+                float depth = rock.height() * .48f, t = Math.clamp(q.z / depth, 0, 1);
+                z += footing * smooth(t);
+                vertical += footing * 6 * t * (1 - t) / depth;
             }
-            int[] indices = solid.indices();
-            for (int i = 0; i < indices.length; i += 3) {
-                destination.add(new BoardSurface.Face(points[indices[i]], points[indices[i + 1]], points[indices[i + 2]],
-                      BoardSurface.Finish.OUTCROP, landEdge, cosmetic));
-            }
-            return;
-        }
-        for (BoardShape.Polygon polygon : rock.polygons()) {
-            // Preserve authored tissue identity once per polygon; wood and unknown roles stay opaque.
-            Kind tissue = BoardScatter.leaf(polygon.material()) ? Kind.LEAF : kind;
-            Vector3 n = polygon.normal();
+            points[i] = new Vector3(base.x + c * x - s * y, base.y + s * x + c * y, base.z + z);
             float nx = n.x / sx, ny = n.y / sy;
-            Vector3 normal = new Vector3(c * nx - s * ny, s * nx + c * ny, n.z / sz).nor();
-            Vector3[] points = new Vector3[polygon.points().length];
-            for (int i = 0; i < points.length; i++) {
-                Vector3 q = polygon.points()[i];
-                float x = q.x * sx, y = q.y * sy, z = q.z * sz;
-                points[i] = new Vector3(base.x + c * x - s * y, base.y + s * x + c * y, base.z + z);
-                float occlusion = .45f + .55f * smooth(z / (height * .7f));
-                var color = polygon.color();
-                shades.put(points[i], new Shade(normal, tissue, occlusion, self.level(), color.r, color.g, color.b));
-            }
-            for (int i = 1; i + 1 < points.length; i++) {
-                destination.add(new BoardSurface.Face(points[0], points[i], points[i + 1],
-                      BoardSurface.Finish.OUTCROP, landEdge, cosmetic));
-            }
+            var normal = new Vector3(c * nx - s * ny, s * nx + c * ny, n.z / vertical).nor();
+            float occlusion = solid.exposure()[i] * (.45f + .55f * smooth(z / (height * .7f)));
+            shades.put(points[i], new Shade(normal, kind, occlusion, self.level(), z / m, (height - z) / m, tint));
+        }
+        int[] indices = solid.indices();
+        for (int i = 0; i < indices.length; i += 3) {
+            destination.add(new BoardSurface.Face(points[indices[i]], points[indices[i + 1]], points[indices[i + 2]],
+                  BoardSurface.Finish.OUTCROP, landEdge, cosmetic));
         }
     }
 

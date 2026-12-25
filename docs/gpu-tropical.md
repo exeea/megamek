@@ -11,6 +11,10 @@ their orchard models, snow uses the existing snowy vegetation, and clear tropica
 hexes do not gain tree cover. Placement, road clearance, grounding, wind, shadows
 and tree LODs use the existing feature path in both camera views.
 
+A palm's frond is a card with a scanned fern leaf, cropped where its leaflets begin. The scan's bare stem is a few
+pixels wide and would leave the heart of the crown see-through, so on the two near levels every frond grows from the
+trunk on a solid, tapering stalk (`stalk` in mm-data's `build_trees.py`).
+
 `BoardSurfaceBlend` preserves TROPICAL independently of GRASS, including
 `ground_fluff:3` transitions. Each of the Racice River Delta map's 24 tropical
 hexes has `ground_fluff:1:3`: half tropical forest floor and half desert ground.

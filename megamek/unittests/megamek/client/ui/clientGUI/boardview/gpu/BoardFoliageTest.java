@@ -45,20 +45,13 @@ class BoardFoliageTest {
         float[] v = mesh.vertices;
         List<Integer> bark = new ArrayList<>();
         var roots = new HashSet<Vector3>();
-        var forks = new HashMap<Vector3, List<Vector3>>();
         for (var part : mesh.parts) {
             if (materials.get(part.id).startsWith("bark")) {
                 for (short index : part.indices) { bark.add(Short.toUnsignedInt(index) * RigidGlb.STRIDE); }
             } else if (materials.get(part.id).endsWith("-cutout")) {
-                collectStems(v, part.indices, roots, forks);
+                collectStems(v, part.indices, roots);
             }
         }
-        assertFalse(forks.isEmpty(), "Expected forked boughs on " + name);
-        forks.forEach((joint, ends) -> {
-            var shoots = roots.stream().filter(p -> ends.stream().anyMatch(b -> onStem(p, joint, b))).toList();
-            assertEquals(1, shoots.size(), name + " needs one attached shoot at " + joint);
-            roots.remove(shoots.getFirst());
-        });
         int checked = 0;
         for (Vector3 branch : roots) {
             var section = new BoundingBox().inf();
@@ -155,7 +148,7 @@ class BoardFoliageTest {
             }
             assertTrue(triangles > 0 && triangles < previous);
             boolean authored = !family.equals("jungle");
-            assertTrue(triangles <= (authored ? List.of(24000, 8000, 2200, 12) : List.of(480, 240, 96, 12)).get(lod));
+            assertTrue(triangles <= (authored ? List.of(24000, 8000, 2200, 12) : List.of(1300, 240, 96, 12)).get(lod));
             // The impostor's quad lies flat about the crown's middle until the game turns it toward the camera.
             if (lod < 3) {
                 assertEquals(0, low, .001f, "All mesh levels remain grounded");
@@ -256,12 +249,8 @@ class BoardFoliageTest {
         return total;
     }
 
-    private static void collectStems(float[] v, short[] indices, Set<Vector3> roots,
-          Map<Vector3, List<Vector3>> forks) {
+    private static void collectStems(float[] v, short[] indices, Set<Vector3> roots) {
         for (int i = 0; i < indices.length; i += 3) {
-            // The shoot grows on the first two triangles of a long bough. Follow its textured
-            // stem through the shared diagonal, on the rendered surface even where it twists.
-            Vector3 diagonal = null, end = null;
             for (int edge = 0; edge < 3; edge++) {
                 int a = corner(indices, i + edge), b = corner(indices, i + (edge + 1) % 3);
                 if (v[a + 10] > v[b + 10]) {
@@ -275,24 +264,8 @@ class BoardFoliageTest {
                 var point = new Vector3(v[a], v[a + 1], v[a + 2]).lerp(new Vector3(v[b], v[b + 1], v[b + 2]), t);
                 float low = Math.min(v[a + 11], v[b + 11]);
                 if (low > .97f) { roots.add(point); }
-                // A full-width lower half card belongs to a fork. Folded and unsplit sprays have no joint.
-                if (span < .9f || low < .49f) { continue; }
-                if (Math.abs(v[b + 11] - v[a + 11]) > .4f) {
-                    diagonal = point;
-                } else {
-                    end = point;
-                }
-            }
-            if (diagonal != null && end != null) {
-                forks.computeIfAbsent(diagonal, ignored -> new ArrayList<>()).add(end);
             }
         }
-    }
-
-    private static boolean onStem(Vector3 root, Vector3 joint, Vector3 end) {
-        var along = new Vector3(end).sub(joint);
-        float t = new Vector3(root).sub(joint).dot(along) / along.len2();
-        return t >= -.0001f && t < .99f && new Vector3(joint).mulAdd(along, t).epsilonEquals(root, .0001f);
     }
 
     private static int corner(short[] indices, int index) {

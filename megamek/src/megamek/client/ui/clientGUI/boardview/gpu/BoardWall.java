@@ -15,7 +15,7 @@ import org.megamek.render.math.Vector3;
  * military wall's body ({@link #footprint}) and everywhere under a civilian wall's net.
  */
 final class BoardWall {
-    static final int LODS = 2;
+    static final int LODS = 3;
     private static final String PREFIX = "buildings/wall-";
 
     private BoardWall() { }

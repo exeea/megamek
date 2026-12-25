@@ -565,7 +565,7 @@ class BoardRoadSlopeTest {
         var scene = BoardScenes.scene(c -> BoardScenes.tile(c, BoardRoad.Kind.PAVED, 9, 0,
               BoardScene.Surface.SAND));
         var surface = new BoardSurface(scene, scene.tile(at));
-        assertTrue(surface.faces.size() <= 6, "Flat road hexes use the existing small terrain carrier");
+        assertTrue(BoardScenes.ground(surface) <= 6, "Flat road hexes use the existing small terrain carrier");
     }
 
     @ParameterizedTest
@@ -969,8 +969,9 @@ class BoardRoadSlopeTest {
                 // Dry ground under the deck keeps its level up to the edge. Water beside higher land keeps its outline
                 // in from the edge, where the land's slope meets it: the deck's approach leaves that shore as it was.
                 var unconnected = bridgeScene(direction, (direction + 3) % 6, 1, water, roadElevation, 0, water, false);
-                assertEquals(water ? new BoardSurface(unconnected, unconnected.tile(neighbor)).height(gate.x, gate.y) : 0,
-                      belowBridge.height(gate.x, gate.y), 0.01f,
+                // Compare the ground itself: a rock on that shore keeps clear of a deck.
+                assertEquals(water ? ground(new BoardSurface(unconnected, unconnected.tile(neighbor)), gate) : 0,
+                      ground(belowBridge, gate), 0.01f,
                       "The bridge approach must not deform the ground beneath the deck");
                 Vector3 bridgeCenter = BoardGeometry.center(neighbor, 0);
                 assertEquals(BoardGeometry.groundZ(scene.tile(neighbor)),
@@ -986,6 +987,10 @@ class BoardRoadSlopeTest {
                 assertEquals(200 - height, Math.sqrt(hit.distance()), 0.01);
             }
         }
+    }
+
+    private static float ground(BoardSurface surface, Vector3 at) {
+        return BoardSurface.sampleHeight(surface.foundation(), at.x, at.y, BoardGeometry.groundZ(surface.tile));
     }
 
     @ParameterizedTest

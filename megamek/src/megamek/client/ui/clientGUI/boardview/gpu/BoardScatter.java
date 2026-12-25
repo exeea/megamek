@@ -15,7 +15,7 @@ import org.megamek.render.math.Vector3;
 
 /**
  * Cosmetic scatter placement and the independently editable LOD0 meshes in scatter/*.glb; a bush's far levels are its
- * own file, scatter/bush-N-levels.glb (scatter_lods.py), which the scatter stand draws.
+ * own file, scatter/bush-N-levels.glb (bushes.py), which the scatter stand draws.
  */
 final class BoardScatter {
     /** 0 disables scatter, 1 is the baseline, 3 triples each biome's placement chance. */
@@ -90,13 +90,18 @@ final class BoardScatter {
         return shape(bushName(surface, variant));
     }
 
+    /** The first half of the kit is dry, the second green. A meadow mixes a dry bush among every four. */
     private static String bushName(BoardScene.Surface surface, int variant) {
-        return "bush-" + ((surface == BoardScene.Surface.GRASS || surface == BoardScene.Surface.TROPICAL ? BUSHES / 2 : 0)
-              + Math.floorMod(variant, BUSHES / 2));
+        int pick = Math.floorMod(variant, BUSHES * 2), half = BUSHES / 2;
+        boolean green = surface == BoardScene.Surface.TROPICAL
+              || surface == BoardScene.Surface.GRASS && pick < 3 * half;
+        return "bush-" + ((green ? half : 0) + pick % half);
     }
 
-    /** The small scatter plant is its biome's first bush (the former plant meshes were byte-identical copies). */
-    static Piece plant(BoardScene.Surface surface) { return KIT.get().get(bushName(surface, 0)); }
+    /** The bush of a captured plant: its turn picks the variant, as it does a loose stone's. */
+    static int variant(BoardScene.Feature plant) { return Math.round(plant.rotation()); }
+
+    static Piece plant(BoardScene.Surface surface, int variant) { return KIT.get().get(bushName(surface, variant)); }
 
     static Piece grass() { return KIT.get().get("grass"); }
 
@@ -105,23 +110,21 @@ final class BoardScatter {
         return "scatter/" + bushName(surface, variant) + "-levels";
     }
 
-    /** The small scatter plant's file: its biome's first bush. */
-    static String plantAsset(BoardScene.Surface surface) {
-        return bushAsset(surface, 0);
+    /**
+     * How much cosmetic cover gathers in a hex: patches a few hexes across with open ground between them, averaging 1
+     * over a board. Plants and loose field stones gather in places of their own.
+     */
+    static float patch(Coords coords, boolean stones) {
+        float x = coords.getX() * .75f, y = coords.getY() + (coords.getX() & 1) * .5f, apart = stones ? 41.3f : 0;
+        return 2 * Math.clamp((BoardRelief.noise(x / 3.1f + apart, y / 3.1f - apart) - .2f) / .6f, 0, 1);
     }
 
-    /** Authored tissue identity shared by field shrubs and captured bushes; unknown roles remain opaque. */
-    static boolean leaf(String material) {
-        return switch (material) {
-            case "dry-leaf", "dry-tip", "green-leaf", "green-tip" -> true;
-            default -> false;
-        };
-    }
-
-    /** Bushes stand just above tall grass, with a level cap to keep unusually shallow boards readable. */
+    /**
+     * An ordinary bush (.7) stands just above tall grass, the largest half as high again and a group's small ones
+     * within it, with a level cap to keep unusually shallow boards readable.
+     */
     static float bushScale(BoardShape shape, float scale) {
-        float variation = Math.clamp((scale - .7f) / .5f, 0, 1);
-        float height = BoardGeometry.width() * GroundCoverPlan.MAX_HEIGHT_FRACTION * (1.15f + .15f * variation);
+        float height = BoardGeometry.width() * GroundCoverPlan.MAX_HEIGHT_FRACTION * (1.15f + .8f * (scale - .7f));
         return Math.min(height, BoardGeometry.level() * .45f) / shape.height();
     }
 
@@ -174,10 +177,13 @@ final class BoardScatter {
         };
         Random random = new Random(coords.getX() * 0x9E3779B97F4A7C15L
               ^ coords.getY() * 0xC2B2AE3D27D4EB4FL ^ 0x165667B19E3779F9L);
-        if (random.nextFloat() >= density * DENSITY_MULTIPLIER) {
+        if (random.nextFloat() >= density * DENSITY_MULTIPLIER * patch(coords, false)) {
             return;
         }
         int count = 3 + random.nextInt(4);
+        // One loose group on one side of the hex: its largest piece in the middle, smaller ones scattered round it.
+        double heading = random.nextDouble() * Math.PI * 2;
+        float reach = 17 + 9 * random.nextFloat();
         String theme = hex.getTheme() == null ? "" : hex.getTheme().toLowerCase(Locale.ROOT);
         boolean plants = !hex.containsTerrain(Terrains.SAND)
               && !theme.contains("lunar") && !theme.contains("mars") && !theme.contains("volcan");
@@ -201,13 +207,19 @@ final class BoardScatter {
                 asset = BoardFungus.SCATTER.get(random.nextInt(BoardFungus.SCATTER.size()));
             }
             double angle = random.nextDouble() * Math.PI * 2;
-            float radius = 16 + 12 * (float) Math.sqrt(random.nextFloat());
-            float rotation = random.nextFloat() * 360, scale = .7f + random.nextFloat() * .5f;
-            float height = .10f + random.nextFloat() * .13f;
+            float apart = index == 0 ? 0 : 4 + 9 * random.nextFloat();
+            float rotation = random.nextFloat() * 360, size = random.nextFloat();
+            float scale = index == 0 ? 1 + .45f * size : .4f + .55f * size;
+            float height = (.08f + .06f * random.nextFloat()) * (.6f + .7f * scale);
+            float x = (float) (Math.cos(heading) * reach + Math.cos(angle) * apart);
+            float y = (float) (Math.sin(heading) * reach + Math.sin(angle) * apart);
+            // Keep the whole piece between the unit's anchor and the hex's edge.
+            float from = (float) Math.hypot(x, y);
+            float room = Math.clamp(from, 16, 32.5f - 4 * scale) / from;
             // Native grass has its own instanced cover. Keep the random sequence for the other scatter placements.
             if (asset == null) { continue; }
-            var feature = new BoardScene.Feature(asset, (float) Math.cos(angle) * radius,
-                  (float) Math.sin(angle) * radius, rotation, scale, height, 0, BoardScene.FeatureKind.SCATTER);
+            var feature = new BoardScene.Feature(asset, x * room, y * room, rotation, scale, height, 0,
+                  BoardScene.FeatureKind.SCATTER);
             // Replace only tundra's plants with support-rooted dwarf shrubs. Consume the same random values so
             // its loose rocks and slabs retain their original positions, sizes and rotations.
             if (!tundra || stone(asset)) { result.add(feature); }

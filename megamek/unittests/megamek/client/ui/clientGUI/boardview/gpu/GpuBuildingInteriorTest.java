@@ -28,7 +28,7 @@ class GpuBuildingInteriorTest {
 
     @Test
     void fortressFootprintRemainsCompact() {
-        var data = GpuBuildingTest.lods(GpuBuildingTest.ASSET).get(1);
+        var data = GpuBuildingTest.lods(GpuBuildingTest.ASSET).getLast();
         for (var mesh : data.meshes) {
             for (int i = 0; i < mesh.vertices.length; i += RigidGlb.STRIDE) {
                 mesh.vertices[i] += 71; mesh.vertices[i + 1] -= 23; mesh.vertices[i + 2] += 43;

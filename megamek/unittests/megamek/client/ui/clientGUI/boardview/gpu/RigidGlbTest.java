@@ -800,9 +800,8 @@ class RigidGlbTest {
     void theJsonLevelCountIsTheDecodedLevels() {
         var root = megamek.common.Configuration.dataDir().toPath().resolve("models/board");
         var expected = java.util.Map.of(
-              "scenery/roofs/skylight", List.of(0, 0, 0, 0),
-              "scenery/maglev/cab", List.of(0, 1, 1, 1),
-              "scenery/roofs/ledge", List.of(0, 0, 2, 2),
+              "scenery/maglev/cab", List.of(0, 1, 2, 2),
+              "scenery/seaport/yard/container-stack-3", List.of(0, 0, 2, 2),
               "fungus/cliff-cups", List.of(0, 1, 2, 2),
               "vegetation/tree-broad", List.of(0, 1, 2, 3),
               "mars/brain-lobes", List.of(0, 1, 2, 3));

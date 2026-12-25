@@ -13,6 +13,7 @@ final class BoardRocks {
     static final int BLOCKS = 8;
     static final int BOULDERS = 8;
     static final int OUTCROPS = 8;
+    private static final int LEVELS = 4;
     /** Rough cover without gravity: bedrock rising from the ground instead of loose boulders (see BoardScene.Tile.lunar). */
     static final String OUTCROP = "rough-outcrop";
     /** Each rock's kit name, built once: relief and scatter look a rock up for every one they place. */
@@ -26,8 +27,8 @@ final class BoardRocks {
     static void reload() { ROCKS.reload(); }
 
     /** One geology rule for rough, rim, slope, cliff and scattered rocks. */
-    static BoardShape rock(BoardScene.Surface surface, int variant, TerrainLod detail) {
-        return rock(blocks(surface), variant, detail);
+    static BoardShape rock(BoardScene.Surface surface, int variant, TerrainLod detail, float width) {
+        return rock(blocks(surface), variant, detail, width);
     }
 
     static boolean blocks(BoardScene.Surface surface) {
@@ -37,19 +38,21 @@ final class BoardRocks {
         };
     }
 
-    static BoardShape rock(boolean block, int variant) {
-        return rock(block, variant, TerrainLod.FULL);
+    static BoardShape rock(boolean block, int variant, TerrainLod detail, float width) {
+        return ROCKS.get().get(name(block, variant)).get(level(detail, width));
     }
 
-    static BoardShape rock(boolean block, int variant, TerrainLod detail) {
-        // Each sampling tier takes the next rock level: a block is a few pixels wide where MEDIUM begins.
-        int level = Math.min(2, detail.ordinal());
-        return ROCKS.get().get(name(block, variant)).get(level);
+    /**
+     * The kit's level for a rock this wide. FULL begins where a hex is 64 pixels wide and most fallen stones are three
+     * or four: those take a plainer near shape. Each coarser sampling tier takes the next level.
+     */
+    private static int level(TerrainLod detail, float width) {
+        return detail == TerrainLod.FULL ? width < BoardRelief.metres(2.5f) ? 1 : 0 : Math.min(LEVELS - 1, detail.ordinal() + 1);
     }
 
     /** Only the larger, water-worn rocks need the rounded close-up silhouette. */
     static BoardShape riverRock(int variant, TerrainLod detail, float width) {
-        if (detail != TerrainLod.FULL || width < BoardRelief.metres(1.15f)) { return rock(false, variant, detail); }
+        if (detail != TerrainLod.FULL || width < BoardRelief.metres(1.15f)) { return rock(false, variant, detail, width); }
         return ROCKS.get().get(WORN_NAMES[Math.floorMod(variant, BOULDERS)]).getFirst();
     }
 
@@ -64,8 +67,8 @@ final class BoardRocks {
     }
 
     /** A bedrock formation, at the same rock level per sampling tier as the other rocks. */
-    static BoardShape outcrop(int variant, TerrainLod detail) {
-        return ROCKS.get().get("outcrop-" + Math.floorMod(variant, OUTCROPS)).get(Math.min(2, detail.ordinal()));
+    static BoardShape outcrop(int variant, TerrainLod detail, float width) {
+        return ROCKS.get().get("outcrop-" + Math.floorMod(variant, OUTCROPS)).get(level(detail, width));
     }
 
     private static Map<String, List<BoardShape>> loadRocks() {
@@ -74,7 +77,7 @@ final class BoardRocks {
         for (int variant = 0; variant < BOULDERS; variant++) {
             String key = BOULDER_NAMES[variant];
             load(rocks, key);
-            rocks.put(WORN_NAMES[variant], List.of(worn(rocks.get(key).getFirst())));
+            rocks.put(WORN_NAMES[variant], List.of(worn(rocks.get(key).get(1))));
         }
         for (int variant = 0; variant < OUTCROPS; variant++) { load(rocks, "outcrop-" + variant); }
         return Map.copyOf(rocks);
@@ -85,7 +88,15 @@ final class BoardRocks {
     private static BoardShape worn(BoardShape source) {
         var solid = source.solid();
         var points = solid.points();
-        var indices = solid.indices();
+        var indices = solid.indices().clone();
+        // The kit parts the faces that meet in a sharp corner by a hair. Water wore that corner round: join them.
+        Map<List<Long>, Integer> corners = new HashMap<>();
+        for (int i = 0; i < indices.length; i++) {
+            int index = indices[i];
+            var p = points[index];
+            indices[i] = corners.computeIfAbsent(List.of(Math.round(p.x * 1e5), Math.round(p.y * 1e5), Math.round(p.z * 1e5)),
+                  key -> index);
+        }
         var vertices = new Vector3[points.length];
         int[] degree = new int[points.length];
         var mid = new Vector3[indices.length];
@@ -101,12 +112,11 @@ final class BoardRocks {
                       .mulAdd(points[c], .125f);
             }
         }
-        for (int i = 0; i < vertices.length; i++) {
-            float weight = degree[i] == 3 ? .5625f : .375f;
-            vertices[i].scl(weight / degree[i]).mulAdd(points[i], 1 - weight);
-        }
         var all = new ArrayList<>(edges.values());
-        all.addAll(List.of(vertices));
+        for (int i : corners.values()) {
+            float weight = degree[i] == 3 ? .5625f : .375f;
+            all.add(vertices[i].scl(weight / degree[i]).mulAdd(points[i], 1 - weight));
+        }
         float bottom = Float.POSITIVE_INFINITY, top = Float.NEGATIVE_INFINITY, radius = 0, span = 0;
         for (var p : all) {
             bottom = Math.min(bottom, p.z);
@@ -139,10 +149,10 @@ final class BoardRocks {
     private static void load(Map<String, List<BoardShape>> rocks, String shape) {
         Map<String, BoardShape> levels = BoardShape.loadKit("rocks/" + shape);
         for (String node : levels.keySet()) {
-            if (!node.matches(shape + "-lod[0-2]")) {
+            if (!node.matches(shape + "-lod[0-3]")) {
                 throw new IllegalArgumentException("Unexpected mesh in rock " + shape + ": " + node);
             }
         }
-        rocks.put(shape, MeshLod.load(shape, 3, levels::get).stream().map(BoardShape::indexedStone).toList());
+        rocks.put(shape, MeshLod.load(shape, LEVELS, levels::get).stream().map(BoardShape::indexedStone).toList());
     }
 }

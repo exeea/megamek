@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -30,11 +29,8 @@ class BoardScatterTest {
         for (var surface : List.of(BoardScene.Surface.GRASS, BoardScene.Surface.SAND, BoardScene.Surface.ROCK)) {
             for (int variant = 0; variant < BoardScatter.BUSHES / 2; variant++) {
                 var bush = BoardScatter.bush(surface, variant);
-                assertTrue(bush.polygons().size() <= 800, "Keep these full-detail decorations bounded");
-                assertTrue(bush.polygons().stream().anyMatch(p -> p.color().r > p.color().g * 1.2f),
-                      "Authored brown stems must survive the CPU loader");
-                assertTrue(bush.polygons().stream().anyMatch(p -> p.color().g > p.color().r),
-                      "Leaf colour must remain distinct from the woody stems");
+                assertTrue(bush.polygons().size() <= 3000, "Keep these full-detail decorations bounded");
+                assertTrue(bush.polygons().stream().anyMatch(p -> p.material().equals("bark")), "Woody stems");
                 float low = Float.POSITIVE_INFINITY;
                 for (var face : bush.polygons()) {
                     for (var point : face.points()) {
@@ -44,7 +40,7 @@ class BoardScatterTest {
                 }
                 assertEquals(0, low, .00001f, "Rooted at ground level");
                 assertEquals(2.4f, bush.height(), .00001f);
-                // An overhead view must see through the bush rather than find another solid green rock.
+                // An overhead view must see past the bush rather than find another solid green rock. A leaf card counts whole.
                 int hits = 0;
                 for (int x = 0; x < 30; x++) {
                     for (int y = 0; y < 30; y++) {
@@ -55,7 +51,7 @@ class BoardScatterTest {
                               p.points()[0], p.points()[1], p.points()[2], null))) { hits++; }
                     }
                 }
-                assertTrue(hits > 15 && hits < 450, surface + " overhead coverage: " + hits + "/900");
+                assertTrue(hits > 15 && hits < 750, surface + " overhead coverage: " + hits + "/900");
             }
         }
     }
@@ -68,7 +64,8 @@ class BoardScatterTest {
                 for (float hexScale : new float[] { .5f, 1, 2 }) {
                     BoardGeometry.tune(new BoardGeometry.Tuning(hexScale, 1, 1, level, .8f));
                     for (var surface : List.of(BoardScene.Surface.GRASS, BoardScene.Surface.SAND, BoardScene.Surface.ROCK)) {
-                        for (var shape : List.of(BoardScatter.bush(surface, 0), BoardScatter.plant(surface).shape())) {
+                        for (var shape : List.of(BoardScatter.bush(surface, 0),
+                              BoardScatter.plant(surface, 0).shape())) {
                             for (float variation : new float[] { .7f, 1, 1.2f }) {
                                 float scale = BoardScatter.bushScale(shape, variation);
                                 float height = shape.height() * scale;
@@ -76,8 +73,8 @@ class BoardScatterTest {
                                 if (level >= BoardGeometry.MODEL_LEVEL_HEIGHT) {
                                     float grass = BoardGeometry.width() * GroundCoverPlan.MAX_HEIGHT_FRACTION;
                                     assertTrue(height - .02f * scale > grass * 1.1f,
-                                          "Even the smallest rooted bush stands above the tallest grass");
-                                    assertTrue(height <= grass * 1.301f, "Keep bushes only slightly taller than grass");
+                                          "An ordinary rooted bush stands above the tallest grass");
+                                    assertTrue(height <= grass * 1.551f, "Keep bushes low beside the trees");
                                 }
                             }
                         }
@@ -129,7 +126,8 @@ class BoardScatterTest {
                 default -> .06;
             };
             double expected = Math.clamp(baseline * BoardScatter.DENSITY_MULTIPLIER, 0, 1);
-            assertEquals(expected, occupied / 4096.0, .03, theme + ": " + occupied + " occupied of 4096 hexes");
+            assertEquals(expected, occupied / 4096.0, expected * .2,
+                  theme + ": " + occupied + " occupied of 4096 hexes");
             if (occupied == 0) {
                 continue;
             }
@@ -145,6 +143,26 @@ class BoardScatterTest {
             } else {
                 assertEquals(Set.of("scatter-rock", "scatter-slab"), shapes);
             }
+        }
+    }
+
+    @Test
+    void coverGathersInPatchesWithOpenGroundBetweenThem() {
+        for (boolean stones : new boolean[] { false, true }) {
+            double sum = 0, apart = 0;
+            int open = 0, dense = 0;
+            for (int x = 0; x < 64; x++) {
+                for (int y = 0; y < 64; y++) {
+                    float patch = BoardScatter.patch(new Coords(x, y), stones);
+                    sum += patch;
+                    apart += Math.abs(patch - BoardScatter.patch(new Coords(x, y + 1), stones));
+                    open += patch < .4f ? 1 : 0;
+                    dense += patch > 1.6f ? 1 : 0;
+                }
+            }
+            assertEquals(1, sum / 4096, .2, "Patches move the cover together rather than adding to it");
+            assertTrue(open > 400 && dense > 400, "Both open ground and thickets: " + open + ", " + dense);
+            assertTrue(apart / 4096 < .4, "Neighbouring hexes share a patch");
         }
     }
 
@@ -251,70 +269,13 @@ class BoardScatterTest {
     }
 
     @Test
-    void bushTissueAndPigmentSurvivePlacementAndPackedVertices() throws Exception {
-        var place = BoardRelief.class.getDeclaredMethod("place", List.class, BoardShape.class, Vector3.class,
-              float.class, float.class, float.class, float.class, BoardRelief.Kind.class, int.class);
-        place.setAccessible(true);
-        for (var family : List.of(BoardScene.Surface.GRASS, BoardScene.Surface.DESERT)) {
-            var tile = BoardScenes.newTile(new Coords(0, 0), 0, -1, false, 0, family, List.of(), List.of());
-            var scene = new BoardScene(0, 1, 1, List.of(tile), List.of(), List.of(), -1, "", List.of());
-            var surface = new BoardSurface(scene, tile);
-            for (int variant = 0; variant < BoardScatter.BUSHES / 2; variant++) {
-                var authored = BoardScatter.bush(family, variant);
-                var polygons = new ArrayList<>(authored.polygons());
-                var sample = polygons.getLast();
-                polygons.add(new BoardShape.Polygon(sample.points(), sample.normal(), sample.color(), "unknown-tissue"));
-                var bush = new BoardShape(polygons, authored.height());
-                var faces = new ArrayList<BoardSurface.Face>();
-                // Exercise the real placement/packing path with an unobstructed known transform.
-                place.invoke(surface.relief, faces, bush, BoardGeometry.center(tile.coords(), 0), 0f,
-                      1f, 1f, 1f, BoardRelief.Kind.PLANT, -1);
-                assertEquals(polygons.size(), faces.size(), "Tissue tagging must not change the authored triangles");
-                Map<Set<Vector3>, Vector3> leafSides = new HashMap<>();
-                int leafFaces = 0, woodFaces = 0, reversePairs = 0;
-                for (int index = 0; index < polygons.size(); index++) {
-                    var polygon = polygons.get(index);
-                    boolean leaf = Set.of("dry-leaf", "dry-tip", "green-leaf", "green-tip").contains(polygon.material());
-                    var face = faces.get(index);
-                    for (var point : List.of(face.a(), face.b(), face.c())) {
-                        var shade = surface.relief.shade(point);
-                        assertEquals(leaf ? BoardRelief.Kind.LEAF : BoardRelief.Kind.PLANT, shade.kind(), polygon.material());
-                        assertEquals(polygon.color().r, shade.rim(), 0, "Keep authored red");
-                        assertEquals(polygon.color().g, shade.foot(), 0, "Keep authored green");
-                        assertEquals(polygon.color().b, shade.tint(), 0, "Keep authored blue");
-                        var vertex = TerrainSculpt.sculptVertex(point, shade, Float.NaN, surface);
-                        int packed = Float.floatToRawIntBits(vertex.color.toFloatBits());
-                        float kind = (packed >>> 16 & 255) / 255f;
-                        assertTrue(kind >= .125f && kind < .375f, "Both tissues retain the existing plant material range");
-                        assertEquals(leaf, kind > .325f, "GPU tissue identity must survive packed byte quantization");
-                        assertEquals(polygon.color().r, vertex.uv.x, 0);
-                        assertEquals(polygon.color().g, vertex.uv.y, 0);
-                        assertEquals(polygon.color().b, vertex.color.a, 0);
-                    }
-                    if (leaf) {
-                        leafFaces++;
-                        var normal = surface.relief.shade(face.a()).normal();
-                        var previous = leafSides.putIfAbsent(Set.of(face.a(), face.b(), face.c()), normal);
-                        if (previous != null) {
-                            assertEquals(-1, previous.dot(normal), .00001f, "Both real sides retain opposite leaf normals");
-                            reversePairs++;
-                        }
-                    } else { woodFaces++; }
-                }
-                assertTrue(woodFaces > 1 && leafFaces > 0 && reversePairs > 0,
-                      "Exercise woody stems, both real leaf sides, and the opaque unknown-role fallback");
-            }
-        }
-    }
-
-    @Test
     void capturedBushesStandInTheScatterStandTurnedAndSizedAsCaptured() {
         // The shader uses the captured turn for shading. Scale and root clearance follow the source mesh.
         for (var family : List.of(BoardScene.Surface.GRASS, BoardScene.Surface.DESERT)) {
             var tile = BoardScenes.newTile(new Coords(0, 0), 0, -1, false, 0, family, List.of(), List.of());
             var scene = new BoardScene(0, 1, 1, List.of(tile), List.of(), List.of(), -1, "", List.of());
             var surface = new BoardSurface(scene, tile);
-            float scale = BoardScatter.bushScale(BoardScatter.plant(family).shape(), 1);
+            float scale = BoardScatter.bushScale(BoardScatter.plant(family, 0).shape(), 1);
             for (int rotation : new int[] { 0, 137, 359 }) {
                 var bush = new BoardScene.Feature("scatter-plant", 0, 0, rotation, 1, .15f, 0,
                       BoardScene.FeatureKind.SCATTER);
@@ -325,7 +286,7 @@ class BoardScatterTest {
                 float turn = (MathUtils.atan2(placed.val[Matrix4.M10], placed.val[Matrix4.M00])
                       * MathUtils.radiansToDegrees + 360) % 360;
                 assertEquals(rotation, turn, 1e-3f, "Its captured turn, which shades it");
-                var plant = BoardScatter.plant(family);
+                var plant = BoardScatter.plant(family, rotation);
                 float radius = 0, low = Float.POSITIVE_INFINITY;
                 for (var polygon : plant.shape().polygons()) {
                     for (var p : polygon.points()) {

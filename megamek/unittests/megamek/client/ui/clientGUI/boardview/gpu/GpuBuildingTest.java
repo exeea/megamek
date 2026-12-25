@@ -18,7 +18,7 @@ class GpuBuildingTest {
         GeneratedKit.reload();
         var card = GpuEditorModelPreviews.model(ASSET);
         var kit = GpuBuilding.kit(ASSET);
-        assertEquals(2, kit.lods().size());
+        assertEquals(3, kit.lods().size());
         var near = ConnectedKit.model(kit, 0, 2, new int[6], 0, 0, ASSET);
         assertEquals(near.meshes.size(), card.meshes.size());
         for (int i = 0; i < near.meshes.size(); i++) {
@@ -132,10 +132,11 @@ class GpuBuildingTest {
     @Test
     void shippedDistantLodStaysWithinItsSmallGeometryBudget() {
         var kit = GpuBuilding.kit(ASSET);
+        int far = kit.lods().size() - 1;
         // What a distant hex draws: alone, and in a straight run, three storeys and the roof.
         for (int[] reach : List.of(new int[6], new int[] { 3, 0, 0, 3, 0, 0 })) {
-            int triangles = ConnectedKit.placements(kit, 1, 3, reach, 0, 1).stream()
-                  .mapToInt(piece -> ConnectedKit.triangles(kit, 1, piece).size() / 3).sum();
+            int triangles = ConnectedKit.placements(kit, far, 3, reach, 0, 1).stream()
+                  .mapToInt(piece -> ConnectedKit.triangles(kit, far, piece).size() / 3).sum();
             // Includes the panels' own thickness and the roof slab's underside and edges.
             assertTrue(triangles <= 1200, "A distant hex must remain lightweight: " + triangles);
         }
@@ -154,11 +155,11 @@ class GpuBuildingTest {
     }
 
     @Test
-    void shippedLightBuildingVariantsShareTheirFloorFootprintInBothLods() {
+    void shippedLightBuildingVariantsShareTheirFloorFootprintInEveryLod() {
         var lods = GpuBuilding.kit("buildings/standard/building-light").lods();
-        assertEquals(2, lods.size());
+        assertEquals(3, lods.size());
         for (var lod : lods) {
-            assertEquals(Set.of("base0", "base1", "floor0", "floor1", "roof0"), roles(lod).keySet());
+            assertEquals(Set.of("base0", "base1", "floor0", "floor1", "roof0", "roof1", "roof2", "roof3", "roof4"), roles(lod).keySet());
             // Variants share the room footprint, so neighbours join whichever stands. Recesses and the panels'
             // own inward thickness may differ; the floor caps define the occupied area.
             Map<String, org.megamek.render.math.BoundingBox> pieces = new java.util.HashMap<>();

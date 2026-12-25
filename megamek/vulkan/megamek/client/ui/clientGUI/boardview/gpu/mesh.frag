@@ -75,12 +75,12 @@ layout(binding=1) uniform texture2DArray finishMap;
 #define specularAntialiasingFlag
 #if defined(THIN_LIGHTING) || defined(IMPOSTOR_PASS)
 vec3 snowOnSpray(vec3 pigment, float up) {
-    // Frost follows the veins. Upward facing needles carry a thicker cap of snow.
+    // Frost follows the veins. Upward facing sprays carry a thicker cap of snow over the dark winter green.
     float leaf = dot(pigment, vec3(.2126, .7152, .0722));
-    vec3 winter = mix(pigment, vec3(leaf), .68);
-    float frost = smoothstep(-.08, .95, up + .6 * leaf);
-    float snow = (.06 + .69 * frost) * smoothstep(.005, .17, leaf);
-    return mix(winter, vec3(.71, .79, .88), snow);
+    vec3 winter = mix(pigment, vec3(leaf) * vec3(1.05, 1.0, .82), .35);
+    float frost = smoothstep(0.58, 1.02, up + .6 * leaf);
+    float snow = mix(0.05, 0.95, frost) * smoothstep(0.006, 0.13, leaf);
+    return mix(winter, vec3(.71, .77, .84), snow);
 }
 #endif
 #if defined(THIN_LIGHTING) && !defined(CRYSTAL_PASS)
@@ -97,7 +97,8 @@ bool canopyCard() {
 #ifdef CRYSTAL_PASS
 layout(location=8) in vec3 crystalLocal;
 layout(location=10) flat in vec4 crystalFrame;
-bool ruby() { return surface.y >= 32.0 && surface.x >= 0.0 && surface.w >= 0.0; }
+// Larger words are the light records of fungi.
+bool ruby() { return surface.y >= 32.0 && surface.y < 16777216.0 && surface.x >= 0.0 && surface.w >= 0.0; }
 #endif
 #if !defined(SHADOW_PASS) && !defined(CAMERA_DEPTH)
 #define RECEIVE_TRANSMISSION
@@ -140,7 +141,7 @@ vec4 materialVector(int at) {
     return intBitsToFloat(ivec4(u_surfaceData[at], u_surfaceData[at + 1], u_surfaceData[at + 2], u_surfaceData[at + 3]));
 }
 #endif
-#if (defined(THIN_LIGHTING) && !defined(CRYSTAL_PASS)) || defined(IMPOSTOR_PASS)
+#if defined(THIN_LIGHTING) || defined(IMPOSTOR_PASS)
 // On colonies the metal slot holds a light record. Both the mesh and its distant view carry the same UVs.
 vec3 fungalLight(vec2 uv, float lod, vec3 pigmentColor, vec3 N, vec3 V) {
     int at = int(surface.y - 16777216.0);
@@ -325,7 +326,7 @@ vec3 materialEmission(int at, vec2 uv, float lod, float facing, inout vec3 diffu
         bool traffic = glow.w == 3.0;
         float period = traffic ? 1.0 : 1.5;
         if (mod(u_levelClock, period) >= .5 * period) {
-            diffuse *= traffic ? .06 : .3;
+            diffuse *= .3;
             return vec3(0.0);
         }
     }
@@ -2091,12 +2092,19 @@ void main() {
     }
 #ifdef CRYSTAL_PASS
     bool traceRuby = ruby();
+    vec3 rubyPigment = base.rgb;
     if (traceRuby) {
         vec2 pixel = vec2(length(wx), length(wy));
         float gap;
         N = crystalPolish(N, face, min(pixel.x, pixel.y), gap);
         // Keep silhouette samples and helper quads. A closed prism hides the rest of its far side.
         traceRuby = dot(direction, V) > 0.0 || gap <= max(pixel.x, pixel.y);
+        // The light passes into the stone: its skin returns next to nothing, but its worn edges are pale.
+        float bevel = .10 * u_boardScale.z;
+        float worn = (1.0 - smoothstep(0.0, bevel + pixel.x, gap)) * bevel / (bevel + pixel.x);
+        base.rgb = mix(0.03 * base.rgb, vec3(.42, .30, .27), 0.5 * worn * smoothstep(.35, .7, textureLod(u_surfaceNoise, rainNoiseAt((crystalLocal.xy + crystalLocal.z) / 40.0), 0.0).r));
+        // A growth face is finely stepped: it gleams, and never mirrors the sun as one white plate.
+        orm.g = mix(max(orm.g, .62), orm.g, worn);
     }
 #endif
     N = shadingNormal(N, face, V);
@@ -2174,7 +2182,10 @@ void main() {
 #ifdef THIN_LIGHTING
     if (canopy || scatteringModel()) {
         metal = orm.b;
-    } else if (!foliageOnly && !projected && !coat && surface.y < 0.0) {
+    } else if (foliageOnly) {
+        // The leaves of a scatter bush. Its wood is opaque.
+        metal = min(surface.y, 0.0);
+    } else if (!projected && !coat && surface.y < 0.0) {
         // Doubled fabric at the hem transmits less sunlight. Filter the narrow band at distance.
         vec2 edge = min(texCoord, 1.0 - texCoord) * vec2(1.6, 1.0);
         vec2 pixel = max((abs(du) + abs(dv)) * vec2(1.6, 1.0), vec2(.0001));
@@ -2192,7 +2203,9 @@ void main() {
     if (tunnel) { linear *= tint.r; }
 #endif
 #ifdef CRYSTAL_PASS
-    if (traceRuby) { linear += .4 * crystalTransport(base.rgb, face, V, rough); }
+    if (traceRuby) {
+        linear += crystalTransport(rubyPigment, face, V, rough, max(length(wx), length(wy)) / u_boardScale.x * CRYSTAL_WIDTH);
+    }
 #endif
 #endif
 #ifdef FADE_PASS

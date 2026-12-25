@@ -65,7 +65,7 @@ Use the feature guides for algorithms, asset contracts and coupled changes.
 | `BoardBridgeSlope` | Grades generated decks to connected ones a level apart; shares complete flat and sloped shapes with drawing, paint and picking; eases Enhanced solid ramps. |
 | `BoardNaturalBridge` | Builds hollow rock spans, bank contacts and underpass geometry. |
 | `BoardTunnel` | Detects cosmetic portals at eligible cliff-facing road/deck exits and supplies their placement. |
-| `BoardRocks`, `BoardShape` | Load reusable rock/scatter CPU mesh data; shape loading is separate from placement policy. |
+| `BoardRocks`, `BoardShape` | Load reusable rock/scatter CPU mesh data; shape loading is separate from placement policy. A rock's level follows the board's detail and its own width: at full detail only rocks 2.5 m wide or more take the finest mesh. |
 | `BoardRough` | Places authored rough variants and supplies matching occupied geometry for drawing, picking and support. |
 | `BoardGroundCut` | Digs authored scenery's `cut` group into a hex's Enhanced top as DUG ground, places its `stands` for resting troops and parked transports, fits earthworks to the hex's top, and tints their earth to its ground (a dug-in platoon's holes, a fortified hex's strongpoint). |
 | `BoardElevator` | A Solaris elevator's platform (diamond-plate top in a hazard-striped band) and, raised, its open lift (deck, scissor table and its cylinders, machinery pit), which the terrain draws in place of the hex's top and walls, and at each height while the platform moves. |

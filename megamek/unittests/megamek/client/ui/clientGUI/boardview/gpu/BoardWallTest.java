@@ -188,9 +188,8 @@ class BoardWallTest {
                 assertEquals(model.materials.size(), model.surfaces.size());
                 for (var material : model.materials) { assertNotNull(material.textures); }
             }
-            int far = fingerprint(BoardWall.model(asset, 3, 1));
-            assertEquals(far, fingerprint(BoardWall.model(asset, 3, 2)), "The ordinary loader reuses LOD1 for slot2");
-            assertEquals(far, fingerprint(BoardWall.model(asset, 3, 3)), "The ordinary loader reuses LOD1 for slot3");
+            assertEquals(fingerprint(BoardWall.model(asset, 3, 2)), fingerprint(BoardWall.model(asset, 3, 3)),
+                  "The ordinary loader reuses LOD2 for slot3");
         }
         var near = BoardWall.model("buildings/wall-63", 3);
         var tall = BoardWall.model("buildings/wall-63", 30);

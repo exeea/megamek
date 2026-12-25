@@ -158,7 +158,7 @@ final class KitDoors {
         Matrix4 world = new Matrix4();
         BoardPropPlacement.placeProp(world, feature, x, y, own.height(x, y), 0, 0, 0, true);
         // Ignore curb-height changes. Keep just the terrain that could rise into the building.
-        float base = world.val[Matrix4.M23] + .05f * BoardGeometry.level();
+        float base = world.val[Matrix4.M23] + .07f * BoardGeometry.level();
         List<BoardSurface.Face> high = new ArrayList<>();
         for (Coords at : tile.coords().allAtDistanceOrLess(1)) {
             var other = scene.tile(at);

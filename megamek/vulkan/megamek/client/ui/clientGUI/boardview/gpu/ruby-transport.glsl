@@ -11,12 +11,14 @@ vec3 rubyTransport(vec3 pigment, vec3 normal, vec3 view, float roughness,
         vec3 ray = volume * direction;
         float nearest = 1e20;
         vec3 exitNormal = vec3(0.0);
+        bool buried = false;
         for (int face = 0; face < facets; face++) {
             vec4 plane = rubyPlane(face);
             float along = dot(plane.xyz, ray);
             float distance = (plane.w - dot(plane.xyz, position)) / max(1e-6, along);
             bool closer = along > 1e-6 && distance > 1e-4 && distance < nearest;
             exitNormal = closer ? plane.xyz : exitNormal;
+            buried = closer ? face == 0 : buried;
             nearest = closer ? distance : nearest;
         }
         if (nearest > 1e19) break;
@@ -26,6 +28,8 @@ vec3 rubyTransport(vec3 pigment, vec3 normal, vec3 view, float roughness,
                   worldExit + direction * (.5 * nearest), direction, nearest, volume, facets, absorptionScale);
         }
 #endif
+        // The first plane is the foot, set in the ground: no light comes up through it.
+        if (buried) break;
         path += nearest;
         worldExit += direction * nearest;
         vec3 worldNormal = normalize(transpose(volume) * exitNormal);

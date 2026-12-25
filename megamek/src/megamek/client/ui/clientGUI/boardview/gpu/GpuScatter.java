@@ -68,7 +68,7 @@ final class GpuScatter {
 
     static Matrix4 bush(BoardScene.Tile tile, BoardSurface surface, BoardScene.Feature feature) {
         if (!BoardScatter.allowed(tile)) { return null; }
-        var bush = BoardScatter.plant(tile.surface());
+        var bush = BoardScatter.plant(tile.surface(), BoardScatter.variant(feature));
         float scale = BoardScatter.bushScale(bush.shape(), feature.scale());
         float[] spot = surface.relief.settle(BoardGeometry.centerX(tile.coords()) + feature.x() * BoardGeometry.hexScale(),
               BoardGeometry.centerY(tile.coords()) + feature.y() * BoardGeometry.hexScale(), BoardScatter.BUSH_RADIUS * scale);

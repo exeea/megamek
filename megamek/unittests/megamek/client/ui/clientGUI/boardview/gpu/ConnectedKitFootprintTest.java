@@ -54,11 +54,11 @@ class ConnectedKitFootprintTest {
                 assertTrue(Intersector.intersectRayTriangles(ledge, faces, hit));
                 assertEquals(KitOutline.LEVEL, hit.z, .001, "Broken ledge at " + ledge.origin);
             }
-            // Sample just inside the five-unit border. A missing triangle exposes the lower roof membrane.
+            // Sample the paved margin just inside the five-unit border. A missing triangle exposes the gravel below it.
             for (int along = -14; along <= 14; along += 2) {
                 var roof = new Ray(new Vector3(along + .13f, edge - 4.5f, 45).rotate(Vector3.Z, angle), down);
                 assertTrue(Intersector.intersectRayTriangles(roof, faces, hit));
-                assertEquals(2 * KitOutline.LEVEL + 1, hit.z, .001, "Broken roof border at " + roof.origin);
+                assertEquals(2 * KitOutline.LEVEL + 1.22, hit.z, .001, "Broken roof border at " + roof.origin);
             }
         }
         // Above the west balcony rail, the glass must close the opening before the south wall's mitre.
@@ -148,8 +148,8 @@ class ConnectedKitFootprintTest {
         int[] reach = { 0, 0, 0, 2, 0, 0 }, corners = { 0, 0, southEastTop, 2, 0, 0, 0, 0, 2, 0, 0, 0 };
         var placed = ConnectedKit.placements(kit, 0, GpuBuilding.select(kit.roles(), 2, 0), reach, 0, false,
               ConnectedKit.junctions(2, reach, corners, true));
-        // The band, authored linked north and turned to the south, meets the notch at its own corner 5.
-        List<Integer> notched = placed.stream().filter(piece -> piece.node().endsWith("-notch-32")).map(ConnectedKit.Placement::level).toList();
+        // The band linked south, laid as authored, meets the notch at its own corner 2.
+        List<Integer> notched = placed.stream().filter(piece -> piece.node().endsWith("-notch-4")).map(ConnectedKit.Placement::level).toList();
         assertEquals(southEastTop == 2 ? List.of(0, 1, 2) : List.of(0, 1), notched.stream().sorted().toList());
         assertEquals(notched.size(), placed.stream().filter(piece -> piece.node().contains("-notch-")).count());
     }

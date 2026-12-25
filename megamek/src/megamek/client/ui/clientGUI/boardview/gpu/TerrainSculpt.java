@@ -206,9 +206,7 @@ final class TerrainSculpt {
     static Color shadeColor(BoardRelief.Kind shadeKind, float occlusion, float shadeLevel, float tint, float projection) {
         float kind = switch (shadeKind) {
             case GROUND, SUBMERGED_CLIFF -> 0;
-            // .25 is the earlier shrub format; .3/.35 carry authored wood/leaf RGB in UV/alpha.
             case PLANT -> .3f;
-            case LEAF -> .35f;
             case CLIFF -> Float.isFinite(projection) ? .45f : .5f;
             case PIT_WALL -> .6f;
             case PIT -> .75f;

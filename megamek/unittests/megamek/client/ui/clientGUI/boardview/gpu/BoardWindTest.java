@@ -85,14 +85,13 @@ class BoardWindTest {
 
     @Test
     void fieldShrubsAndCapturedBushesSwayInDryAndGreenBiomes() {
-        for (var surface : new BoardScene.Surface[] { BoardScene.Surface.DIRT, BoardScene.Surface.GRASS }) {
-            for (int variant = 0; variant < BoardScatter.BUSHES / 2; variant++) {
+        for (var surface : new BoardScene.Surface[] { BoardScene.Surface.DIRT, BoardScene.Surface.DESERT,
+              BoardScene.Surface.GRASS, BoardScene.Surface.TROPICAL }) {
+            for (int variant = 0; variant < BoardScatter.BUSHES; variant++) {
                 var asset = BoardScatter.bushAsset(surface, variant);
                 assertTrue(BoardWind.sways(asset), asset);
             }
         }
-        assertTrue(BoardWind.sways(BoardScatter.plantAsset(BoardScene.Surface.DESERT)));
-        assertTrue(BoardWind.sways(BoardScatter.plantAsset(BoardScene.Surface.TROPICAL)));
     }
 
     @Test

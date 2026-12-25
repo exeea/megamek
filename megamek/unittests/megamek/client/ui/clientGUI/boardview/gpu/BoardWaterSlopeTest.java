@@ -628,7 +628,9 @@ class BoardWaterSlopeTest {
                 } else if (Math.abs(across) <= 5) {
                     float floor = BoardSurface.sampleHeight(bed, x, y, Float.NaN);
                     assertTrue(water > floor + .3f * m, "Exposed riverbed at " + across + " m / " + lod);
-                    breaker |= pool.height(x, y) > water + .08f * m;
+                    // The rock stands within half a metre of this line.
+                    breaker |= pool.height(x, y) > water + .08f * m
+                          || pool.height(x - .5f * m * flow.x, y - .5f * m * flow.y) > water + .08f * m;
                 }
             }
             if (lod == TerrainLod.FULL || lod == TerrainLod.MEDIUM) {

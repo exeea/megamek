@@ -589,7 +589,7 @@ class BoardRoadTest {
             var tile = scene.tile(BoardScenes.CENTER);
             var surface = new BoardSurface(scene, tile);
             var road = BoardRoad.of(scene, tile);
-            assertEquals(6, surface.faces.size(), "A flat road must not subdivide the terrain");
+            assertEquals(6, BoardScenes.ground(surface), "A flat road must not subdivide the terrain");
             float inside = 0, outside = 0;
             for (var patch : GpuRoads.patches(tile, road)) {
                 assertTrue(GpuRoads.drape(tile, surface, patch).size() <= surface.faces.size(),

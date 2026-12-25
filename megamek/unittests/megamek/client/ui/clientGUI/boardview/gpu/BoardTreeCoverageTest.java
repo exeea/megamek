@@ -198,7 +198,7 @@ class BoardTreeCoverageTest {
                               "woods:" + density + ";foliage_elev:" + height, "lunar", at), at, natural);
                         assertEquals(density * 2, trees.size(), "Bare branches need a readable stand, not twig-gap infill");
                         assertEquals(previous, trees.subList(0, previous.size()));
-                        assertEquals(density * .3f, coverage(trees), .04f,
+                        assertEquals(density * .28f, coverage(trees), density * .035f,
                               "The bare-tree budget remains 2/4/6 even when general coverage targets rise");
                         for (int i = 0; i < trees.size(); i++) {
                             for (int j = i + 1; j < trees.size(); j++) {

@@ -28,7 +28,7 @@ class ContainerAssetLodTest {
             // Yard meshes have three consecutive levels. Props retain their hand-tuned distance switches.
             var switches = switch (name) {
                 case "container", "container-stack-2" -> List.of(0, 0, 2, 3);
-                case "container-stack-3", "yard-truck" -> List.of(0, 0, 2, 2);
+                case "container-stack-3" -> List.of(0, 0, 2, 2);
                 default -> List.of(0, 1, 2, 2);
             };
             assertEquals(switches.getLast() + 1, RigidGlb.levels(file), name);

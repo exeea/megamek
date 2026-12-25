@@ -961,8 +961,9 @@ a 1080p window. A chunk replacement adds 3-6 ms there, the shadow map
 
 ## Building far levels
 
-The figures below describe the previous atlas implementation. For the current building models,
-the far levels use selected geometry and share the near materials. See the
+The figures below describe the previous atlas implementation with one far level. The current building models have two,
+below 80 and below 24 pixels a hex, of selected geometry that shares the near materials (`gpu-modular-buildings.md` has
+their triangle counts). See the
 [material guide](gpu-board-materials.md) and `mm-data/tools/materials/AUDIT.md` for the
 comparison and the current costs.
 

@@ -702,7 +702,8 @@ final class VulkanProps {
                 } else if (scatter && feature.asset().equals("scatter-plant")) {
                     var support = prepared.plantSupports().getOrDefault(owner, surface);
                     var transform = GpuScatter.bush(tile, support, feature);
-                    if (transform != null) { complete &= plant(owner, BoardScatter.plantAsset(tile.surface()), transform); }
+                    String bush = BoardScatter.bushAsset(tile.surface(), BoardScatter.variant(feature));
+                    if (transform != null) { complete &= plant(owner, bush, transform); }
                 } else if (BoardIndustrial.supports(feature)) {
                     complete = false;
                     sink.beginStructure(feature);

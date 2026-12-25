@@ -141,7 +141,7 @@ class BoardGroundCutTest {
         File root = new File(Configuration.dataDir(), "models/board");
         for (String asset : List.of(BoardFeatures.TRENCH, BoardFeatures.FORTIFICATION)) {
             var levels = RigidGlb.loadLods(RigidGlb.source(root, asset), root.toPath());
-            assertEquals(2, levels.stream().distinct().count(), asset);
+            assertEquals(3, levels.stream().distinct().count(), asset);
             assertFalse(RigidGlb.groundwork(new File(root, asset + ".glb")).cut().isEmpty(), asset);
         }
         assertTrue(RigidGlb.groundwork(new File(root, "rough/sawn-stump.glb")).cut().isEmpty(),

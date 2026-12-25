@@ -108,8 +108,9 @@ class BoardRocksTest {
         // Blocks, boulders, bedrock outcrops and water-worn boulders.
         for (int kind = 0; kind < 4; kind++) {
             int count = kind == 0 ? BoardRocks.BLOCKS : kind == 2 ? BoardRocks.OUTCROPS : BoardRocks.BOULDERS;
-            for (int variant = 0; variant < count; variant++) {
-                BoardShape rock = shape(kind, variant, detail);
+            for (int variant = 0; variant < 2 * count; variant++) {
+                boolean small = variant >= count;
+                BoardShape rock = shape(kind, variant, detail, small ? SMALL : LARGE);
                 checkSharedCorners(rock);
                 Map<List<Key>, Integer> edges = new HashMap<>();
                 double volume = 0;
@@ -133,18 +134,18 @@ class BoardRocksTest {
                 }
                 assertTrue(volume > .02, "Faces wind outward and enclose a real volume");
                 if (kind == 3 && detail == TerrainLod.FULL) {
-                    var source = BoardRocks.rock(false, variant);
+                    var source = BoardRocks.rock(false, variant, detail, SMALL);
                     assertEquals(4 * source.polygons().size(), triangles, "One subdivision at close range");
                     assertEquals(source.height(), rock.height(), 1e-5f);
                     float radius = rock.solid().radius(1, 1);
                     float original = source.solid().radius(1, 1);
                     assertTrue(radius <= original + 1e-5f && radius > .9f * original, "Keep the obstacle footprint");
                 } else {
-                    assertTrue(triangles <= 120, "A rock keeps a small triangle budget");
+                    assertTrue(triangles <= (detail != TerrainLod.FULL ? 44 : small ? 110 : 650), "A rock keeps a small triangle budget");
                 }
                 assertTrue(rock.height() > .2f && rock.height() < 1.2f);
                 if (detail != TerrainLod.FULL) {
-                    int fullTriangles = shape(kind, variant, TerrainLod.FULL).polygons().stream()
+                    int fullTriangles = shape(kind, variant, TerrainLod.FULL, SMALL).polygons().stream()
                           .mapToInt(p -> p.points().length - 2).sum();
                     assertTrue(triangles <= fullTriangles, "Distant rocks keep a closed silhouette with fewer facets");
                     if (detail == TerrainLod.DISTANT) { assertTrue(triangles <= 28); }
@@ -254,9 +255,14 @@ class BoardRocksTest {
         }
     }
 
-    private static BoardShape shape(int kind, int variant, TerrainLod detail) {
-        if (kind == 3) { return BoardRocks.riverRock(variant, detail, BoardRelief.metres(3)); }
-        return kind == 2 ? BoardRocks.outcrop(variant, detail) : BoardRocks.rock(kind == 0, variant, detail);
+    /** Rocks on both sides of the width that takes the plainer near shape; the river rounds the larger of both. */
+    private static final float SMALL = BoardRelief.metres(1.2f), LARGE = BoardRelief.metres(3);
+
+    private static BoardShape shape(int kind, int variant, TerrainLod detail) { return shape(kind, variant, detail, LARGE); }
+
+    private static BoardShape shape(int kind, int variant, TerrainLod detail, float width) {
+        if (kind == 3) { return BoardRocks.riverRock(variant, detail, width); }
+        return kind == 2 ? BoardRocks.outcrop(variant, detail, width) : BoardRocks.rock(kind == 0, variant, detail, width);
     }
 
     private static List<BoardSurface.Face> rocks(BoardScene scene, Coords coords) {
@@ -416,7 +422,7 @@ class BoardRocksTest {
     @Test
     void placementsAreCanonicalAndNeverMutateTheLibrary() {
         List<Vector3> before = new ArrayList<>();
-        BoardRocks.rock(true, 0).polygons().forEach(polygon -> before.addAll(List.of(polygon.points())));
+        BoardRocks.rock(true, 0, TerrainLod.FULL, LARGE).polygons().forEach(polygon -> before.addAll(List.of(polygon.points())));
         List<Vector3> copy = before.stream().map(Vector3::cpy).toList();
         BoardScene scene = scene(BoardScene.Surface.ROCK);
         for (BoardScene.Tile tile : scene.tiles()) {
@@ -477,7 +483,7 @@ class BoardRocksTest {
                         float c = (float) Math.cos(turn), sine = (float) Math.sin(turn);
                         float size = BoardFeatures.ROUGH_BOULDER_WIDTH * feature.scale();
                         int variant = coords.getX() * 31 + coords.getY() * 17 + i;
-                        for (var polygon : BoardRocks.rock(family, variant, TerrainLod.FULL).polygons()) {
+                        for (var polygon : BoardRocks.rock(family, variant, TerrainLod.FULL, size).polygons()) {
                             for (Vector3 p : polygon.points()) {
                                 float x = feature.x() + size * (c * p.x - sine * p.y * .8f);
                                 float y = feature.y() + size * (sine * p.x + c * p.y * .8f);

@@ -56,10 +56,13 @@ record VulkanStone(BoardScene.Surface family, String shape) {
         float span = arid ? assets.sculptTile(GpuScatter.SANDSTONE)
               : surface.id().equals(GpuScatter.GRANITE) ? 2.8f : 3.7f;
         float repeat = 1 / BoardRelief.metres(span * (.72f + .69f * BoardRelief.hash(variant, 17)));
-        float pigment = arid ? .66f + .43f * BoardRelief.hash(variant, 93) : 1;
+        // Field stones weather paler than a broken face.
+        float pigment = arid ? .66f + .43f * BoardRelief.hash(variant, 93)
+              : family == BoardScene.Surface.LUNAR ? .85f + .3f * BoardRelief.hash(variant, 93)
+              : surface.id().equals(GpuScatter.GRANITE) ? 1.2f + .5f * BoardRelief.hash(variant, 93) : 1;
         float warm = BoardRelief.hash(variant, 63);
-        float green = arid ? pigment * (.87f + .12f * warm) : 1;
-        float blue = arid ? pigment * (.79f + .21f * warm) : 1;
+        float green = arid ? pigment * (.87f + .12f * warm) : pigment;
+        float blue = arid ? pigment * (.79f + .21f * warm) : pigment;
         for (int i = 0; i < data.length; i += RigidGlb.STRIDE) {
             data[i + 6] *= pigment;
             data[i + 7] *= green;

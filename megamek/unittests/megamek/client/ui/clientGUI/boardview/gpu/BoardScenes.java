@@ -62,6 +62,11 @@ final class BoardScenes {
 
     private BoardScenes() { }
 
+    /** The triangles of a hex's own ground, without the loose stones that may lie on it. */
+    static long ground(BoardSurface surface) {
+        return surface.faces.stream().filter(face -> face.finish() != BoardSurface.Finish.OUTCROP).count();
+    }
+
     static BoardScene.Tile tile(Coords coords, BoardScene.Surface family, int level, int depth, int road) {
         return BoardScenes.newTile(coords, level, depth, false, road, family,
               List.of(), List.of(), depth < 0 ? BoardLiquid.NONE : BoardLiquid.WATER, null);
