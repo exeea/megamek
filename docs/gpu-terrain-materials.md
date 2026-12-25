@@ -540,7 +540,7 @@ Road and bridge deck projections agree in that convention; new geological materi
 use physical metres. Ice uses its own moving projections and crack mask.
 The crust shader samples cooled plates with a continuous domain bend. The highest
 surviving plate hides fissures below it at a projection boundary. Heat and glow read
-different height ranges from the original displacement map. The original UI melt has
+different height ranges from the original displacement map. The original melt has
 its own moving coordinates, emission and coverage maps. See the [lava inputs](gpu-board-materials.md#shadermaterials).
 
 ## Lighting, grading and inspection
