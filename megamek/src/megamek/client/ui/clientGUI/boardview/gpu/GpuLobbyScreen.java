@@ -546,6 +546,16 @@ final class GpuLobbyScreen implements GpuHost.Screen {
             }
 
             @Override
+            public boolean onDedicatedServer() {
+                return window.onDedicatedServer();
+            }
+
+            @Override
+            public void serverScenario() {
+                window.serverScenario();
+            }
+
+            @Override
             public void helpContents() {
                 window.helpContents();
             }
