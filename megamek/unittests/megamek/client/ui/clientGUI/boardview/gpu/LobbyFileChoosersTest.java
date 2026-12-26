@@ -3,6 +3,8 @@ package megamek.client.ui.clientGUI.boardview.gpu;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -14,6 +16,8 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
 import java.util.Vector;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import megamek.client.Client;
@@ -24,9 +28,13 @@ import megamek.client.lobby.LobbyError;
 import megamek.client.lobby.LobbyFiles;
 import megamek.client.lobby.LobbyPrompts;
 import megamek.client.lobby.PlayerSettingsForm;
+import megamek.client.ui.toolkit.UiKit;
 import megamek.client.ui.toolkit.UiTestStage;
 import megamek.client.ui.widgets.Actor;
+import megamek.client.ui.widgets.Button;
+import megamek.client.ui.widgets.Keys;
 import megamek.client.ui.widgets.ScrollPane;
+import megamek.client.ui.widgets.TextField;
 import megamek.common.Hex;
 import megamek.common.Player;
 import megamek.common.board.Board;
@@ -74,6 +82,7 @@ class LobbyFileChoosersTest {
         });
         return new LobbyFiles((ask, chosen) -> SystemFileDialog.show(SystemFileDialog.Request.of(ask), () -> null,
               () -> null, busy -> { }, choice -> chosen.accept(choice == null ? null : choice.file())),
+              (ask, chosen) -> { throw new AssertionError("Unexpected MUL save"); },
               new LobbyFiles.Report() {
                   @Override
                   public void error(LobbyError error, Object... args) {
@@ -85,6 +94,61 @@ class LobbyFileChoosersTest {
                       reported.add(text);
                   }
               }, new LobbyFiles.Folders());
+    }
+
+    @Test
+    void mulSaveOffersDesignsEveryTimeAndReturnsTheCurrentChoice() {
+        UiTestStage.run(ui -> {
+            var dialogs = new LobbyNativeDialogs(ui.kit, ui.stage, false);
+            var ask = LobbyFiles.Ask.mul(LobbyFiles.Route.SAVE_UNIT_LIST, folder.toFile(), "Lance.mul");
+            try {
+                for (boolean embed : List.of(false, true)) {
+                    var result = new CompletableFuture<LobbyFiles.MulSave>();
+                    dialogs.saveMul(ask, result::complete);
+                    assertTrue(dialogs.isOpen());
+                    var root = ui.stage.getRoot();
+                    Button save = root.findActor("file-accept");
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                    while (save.isDisabled() && System.nanoTime() < deadline) {
+                        ui.stage.act(.016f);
+                        Thread.sleep(5);
+                    }
+                    ui.draw();
+                    assertFalse(save.isDisabled());
+                    TextField name = root.findActor("file-name");
+                    assertEquals("Lance.mul", name.getText());
+                    UiKit.Checkbox include = root.findActor("mul-embed-units");
+                    assertTrue(include.isTicked());
+                    ui.key(Keys.TAB);
+                    assertSame(include, ui.stage.getKeyboardFocus());
+                    ui.key(Keys.SPACE);
+                    assertFalse(include.isTicked());
+                    if (embed) {
+                        ui.click(include);
+                    }
+                    ui.click(save);
+                    while (dialogs.isOpen() && System.nanoTime() < deadline) {
+                        ui.stage.act(.016f);
+                        Thread.sleep(5);
+                    }
+                    assertEquals(new LobbyFiles.MulSave(folder.resolve("Lance.mul").toFile(), embed),
+                          result.get(2, TimeUnit.SECONDS));
+                }
+                var cancelled = new CompletableFuture<LobbyFiles.MulSave>();
+                dialogs.saveMul(ask, cancelled::complete);
+                dialogs.cancel();
+                assertNull(cancelled.get(2, TimeUnit.SECONDS));
+                assertFalse(dialogs.isOpen());
+
+                var closed = new CompletableFuture<LobbyFiles.MulSave>();
+                dialogs.saveMul(ask, closed::complete);
+                ui.stage.getRoot().clearChildren();
+                dialogs.dispose();
+                assertNull(closed.get(2, TimeUnit.SECONDS), "closing the battle must release the waiting client");
+            } finally {
+                dialogs.dispose();
+            }
+        });
     }
 
     @Test

@@ -73,6 +73,7 @@ import megamek.common.interfaces.ILocationExposureStatus;
 import megamek.common.loaders.BLKFile;
 import megamek.common.loaders.EntitySavingException;
 import megamek.common.loaders.MULParser;
+import megamek.common.loaders.MekFileParser;
 import megamek.common.options.OptionsConstants;
 import megamek.common.options.PilotOptions;
 import megamek.common.weapons.infantry.InfantryWeapon;
@@ -832,19 +833,19 @@ public class EntityListFile {
         }
 
         try (Writer output = Files.newBufferedWriter(file.toPath())) {
-            writeRecord(output, client, localPlayer, teamAsLiving);
+            writeRecord(output, client, localPlayer, teamAsLiving, false);
         }
     }
 
     /** Capture the local player's complete MUL before a save dialog can let the game reset. */
-    public static String victoryRecord(Client client) throws IOException {
+    public static String victoryRecord(Client client, boolean embedUnits) throws IOException {
         StringWriter output = new StringWriter();
-        writeRecord(output, client, client.getLocalPlayer(), false);
+        writeRecord(output, client, client.getLocalPlayer(), false, embedUnits);
         return output.toString();
     }
 
-    private static void writeRecord(Writer output, Client client, Player localPlayer, boolean teamAsLiving)
-          throws IOException {
+    private static void writeRecord(Writer output, Client client, Player localPlayer, boolean teamAsLiving,
+          boolean embedUnits) throws IOException {
         // Output the doctype and header stuff.
         output.write("<?xml " + MULParser.VERSION + "=\"1.0\" encoding=\"UTF-8\"?>\n\n");
         output.write('<' + MULParser.ELE_RECORD + ' ' + MULParser.VERSION + "=\"" + MMConstants.VERSION + "\" >");
@@ -917,35 +918,35 @@ public class EntityListFile {
         if (!living.isEmpty()) {
             output.write("\n");
             output.write(indentStr(1) + '<' + MULParser.ELE_SURVIVORS + ">\n\n");
-            writeEntityList(output, living);
+            writeEntityList(output, living, embedUnits);
             output.write(indentStr(1) + "</" + MULParser.ELE_SURVIVORS + ">\n");
         }
 
         if (!allied.isEmpty()) {
             output.write("\n");
             output.write(indentStr(1) + '<' + MULParser.ELE_ALLIES + ">\n\n");
-            writeEntityList(output, allied);
+            writeEntityList(output, allied, embedUnits);
             output.write(indentStr(1) + "</" + MULParser.ELE_ALLIES + ">\n");
         }
 
         if (!salvage.isEmpty()) {
             output.write("\n");
             output.write(indentStr(1) + '<' + MULParser.ELE_SALVAGE + ">\n\n");
-            writeEntityList(output, salvage);
+            writeEntityList(output, salvage, embedUnits);
             output.write(indentStr(1) + "</" + MULParser.ELE_SALVAGE + ">\n");
         }
 
         if (!retreated.isEmpty()) {
             output.write("\n");
             output.write(indentStr(1) + '<' + MULParser.ELE_RETREATED + ">\n\n");
-            writeEntityList(output, retreated);
+            writeEntityList(output, retreated, embedUnits);
             output.write(indentStr(1) + "</" + MULParser.ELE_RETREATED + ">\n");
         }
 
         if (!devastated.isEmpty()) {
             output.write("\n");
             output.write(indentStr(1) + '<' + MULParser.ELE_DEVASTATED + ">\n\n");
-            writeEntityList(output, devastated);
+            writeEntityList(output, devastated, embedUnits);
             output.write(indentStr(1) + "</" + MULParser.ELE_DEVASTATED + ">\n");
         }
 
@@ -978,7 +979,7 @@ public class EntityListFile {
         int indentLvl = 2;
         for (String killed : kills.keySet()) {
             output.write(indentStr(indentLvl) + '<' + MULParser.ELE_KILL + ' ' + MULParser.ATTR_KILLED + "=\"");
-            output.write(killed.replace("\"", "&quot;"));
+            output.write(MMXMLUtility.escape(killed));
             output.write("\" " + MULParser.ATTR_KILLER + "=\"");
             output.write(kills.get(killed));
             output.write("\"/>\n");
@@ -996,9 +997,9 @@ public class EntityListFile {
 
             // Start writing this entity to the file.
             output.write(indentStr(indentLvl) + '<' + MULParser.ELE_ENTITY + ' ' + MULParser.ATTR_CHASSIS + "=\"");
-            output.write(entity.getFullChassis().replace("\"", "&quot;"));
+            output.write(MMXMLUtility.escape(entity.getFullChassis()));
             output.write("\" " + MULParser.ATTR_MODEL + "=\"");
-            output.write(entity.getModel().replace("\"", "&quot;"));
+            output.write(MMXMLUtility.escape(entity.getModel()));
             output.write("\" " + MULParser.ATTR_TYPE + "=\"");
             output.write((entity instanceof FighterSquadron) ?
                   MULParser.VALUE_SQUADRON :
@@ -1656,7 +1657,8 @@ public class EntityListFile {
 
             // Write out the mtf/blk/bfs file for the unit
             String data = null;
-            if (embedUnits && !entity.isCanon()) {
+            // MegaMekLab can queue a renamed design that still has the original unit's canon flag.
+            if (embedUnits && (!entity.isCanon() || !MekFileParser.isCanonUnitName(entity.getShortNameRaw()))) {
                 if (entity instanceof Mek mek) {
                     data = mek.getMtf();
                 } else if (entity instanceof BattlefieldSupportAsset asset) {
@@ -1688,7 +1690,7 @@ public class EntityListFile {
                       ' ' +
                       MULParser.ATTR_FILENAME +
                       "=\"" +
-                      fileName +
+                      MMXMLUtility.escape(fileName) +
                       "\">\n");
 
                 output.write(indentStr(indentLvl + 2));

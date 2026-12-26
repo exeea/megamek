@@ -855,9 +855,9 @@ final class GpuLobbyTools {
             message.accept(title, Messages.getString("ForceGeneratorDialog.exportMUL.empty"));
             return;
         }
-        files.exportForce(force.exportName(), file -> {
+        files.exportForce(force.exportName(), save -> {
             try {
-                force.export(file, options);
+                force.export(save, options);
             } catch (IOException | RuntimeException failure) {
                 LOGGER.error(failure, "The force generator's command could not be exported");
                 message.accept(title, Messages.getString("ForceGeneratorDialog.exportMUL.error") + "\n"
@@ -934,7 +934,7 @@ final class GpuLobbyTools {
         try {
             File unitFile = File.createTempFile("MegaMekPrint", ".mul");
             unitFile.deleteOnExit();
-            int count = LobbyFiles.writeUnitList(unitFile, client().getGame(), player);
+            int count = LobbyFiles.writeUnitList(new LobbyFiles.MulSave(unitFile, false), client().getGame(), player);
             ProcessBuilder command = print.command(unitFile);
             LOGGER.info("[LobbyPrint] Running {}", String.join(" ", command.command()));
             Process process = command.start();

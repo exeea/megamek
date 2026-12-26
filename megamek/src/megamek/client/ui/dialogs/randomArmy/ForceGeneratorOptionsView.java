@@ -64,13 +64,14 @@ import javax.swing.border.Border;
 import javax.swing.border.TitledBorder;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableModel;
 
 import jakarta.annotation.Nullable;
+import megamek.client.lobby.LobbyFiles;
 import megamek.client.ratgenerator.*;
 import megamek.client.ratgenerator.Ruleset.ProgressListener;
 import megamek.client.ui.Messages;
+import megamek.client.ui.dialogs.MULSaveDialog;
 import megamek.client.ui.util.UIUtil;
 import megamek.codeUtilities.MathUtility;
 import megamek.common.Player;
@@ -80,7 +81,6 @@ import megamek.common.options.OptionsConstants;
 import megamek.common.rules.totalwarfare.TWRulesManager;
 import megamek.common.units.ConvInfantry;
 import megamek.common.units.Entity;
-import megamek.common.units.EntityListFile;
 import megamek.common.units.EntityWeightClass;
 import megamek.common.units.UnitType;
 import megamek.logging.MMLogger;
@@ -2687,39 +2687,20 @@ public class ForceGeneratorOptionsView extends JPanel implements FocusListener, 
         });
         C3NetworkConfigurator.configure(fd);
 
-        JFileChooser chooser = new JFileChooser(".");
-        chooser.setDialogTitle(Messages.getString("ForceGeneratorDialog.exportMUL.title"));
-        chooser.setFileFilter(new FileNameExtensionFilter(
-              Messages.getString("ClientGUI.descriptionMULFiles"), "mul"));
         // Sanitize the force name so it works as a filename on Windows and other OSes.
         String sanitized = fd.parseName().replaceAll("[\\\\/:*?\"<>|]", "_").trim();
         if (sanitized.isEmpty()) {
             sanitized = "force";
         }
-        chooser.setSelectedFile(new File(sanitized + ".mul"));
-
-        int result = chooser.showSaveDialog(this);
-        if (result != JFileChooser.APPROVE_OPTION || chooser.getSelectedFile() == null) {
+        var ask = LobbyFiles.Ask.mul(LobbyFiles.Route.EXPORT_FORCE, new File("."), sanitized + ".mul");
+        var save = new MULSaveDialog(ask).choose(this);
+        if (save == null) {
             return;
-        }
-        File unitFile = chooser.getSelectedFile();
-        String lowerName = unitFile.getName().toLowerCase();
-        if (!lowerName.endsWith(".mul") && !lowerName.endsWith(".xml")) {
-            try {
-                unitFile = new File(unitFile.getCanonicalPath() + ".mul");
-            } catch (IOException e) {
-                logger.error(e, "exportMUL: failed to canonicalize selected file");
-                JOptionPane.showMessageDialog(this,
-                      Messages.getString("ForceGeneratorDialog.exportMUL.error") + "\n" + e.getMessage(),
-                      Messages.getString("ForceGeneratorDialog.exportMUL.title"),
-                      JOptionPane.ERROR_MESSAGE);
-                return;
-            }
         }
 
         try {
-            EntityListFile.saveTo(unitFile, list);
-            logger.info("exportMUL: wrote {} entities to {}", list.size(), unitFile.getAbsolutePath());
+            save.write(list);
+            logger.info("exportMUL: wrote {} entities to {}", list.size(), save.file().getAbsolutePath());
         } catch (IOException e) {
             logger.error(e, "exportMUL: save failed");
             JOptionPane.showMessageDialog(this,

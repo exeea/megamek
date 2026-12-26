@@ -231,7 +231,7 @@ public final class GpuStartWindow {
     private Runnable onSettled;
     private boolean settled;
     private volatile GpuStartScreen screen;
-    private final LobbyFiles files = new LobbyFiles(this::chooseRouteFile, new LobbyFiles.Report() {
+    private final LobbyFiles files = new LobbyFiles(this::chooseRouteFile, this::chooseMul, new LobbyFiles.Report() {
         @Override
         public void error(LobbyError error, Object... args) {
             String title = error.title();
@@ -1003,6 +1003,10 @@ public final class GpuStartWindow {
                       chosen.accept(choice.file());
                   }
               });
+    }
+
+    private void chooseMul(LobbyFiles.Ask ask, Consumer<LobbyFiles.MulSave> chosen) {
+        post(() -> screen.dialogs.saveMul(ask, chosen));
     }
 
     /** Any thread: shows an alert over the screen and any dialog on it. */

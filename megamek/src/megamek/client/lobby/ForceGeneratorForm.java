@@ -1,7 +1,6 @@
 /* Copyright (C) 2026 The MegaMek Team. SPDX-License-Identifier: GPL-3.0-or-later */
 package megamek.client.lobby;
 
-import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -56,7 +55,6 @@ import megamek.common.options.GameOptions;
 import megamek.common.options.OptionsConstants;
 import megamek.common.rules.totalwarfare.TWRulesManager;
 import megamek.common.units.Entity;
-import megamek.common.units.EntityListFile;
 import megamek.common.units.EntityWeightClass;
 import megamek.common.units.UnitType;
 import megamek.common.universe.Ranks;
@@ -1326,13 +1324,13 @@ public final class ForceGeneratorForm {
     }
 
     /**
-     * Writes the units still included to {@code file} as a unit list, their force strings numbered as the command
+     * Writes the units still included as a unit list, their force strings numbered as the command
      * stands and their C3 networks wired among themselves, through a game of its own so it is not added to the real
      * one.
      *
      * @return how many units were written
      */
-    public int export(File file, GameOptions options) throws IOException {
+    public int export(LobbyFiles.MulSave save, GameOptions options) throws IOException {
         List<Entity> units = included();
         if (units.isEmpty() || (top == null)) {
             return 0;
@@ -1352,7 +1350,7 @@ public final class ForceGeneratorForm {
         C3NetworkConfigurator.configure(top, among(units));
         // Each roll numbered its own force strings; a list read back would merge their duplicate force ids
         top.refreshForceStrings();
-        EntityListFile.saveTo(file, new ArrayList<>(units));
+        save.write(new ArrayList<>(units));
         return units.size();
     }
 }

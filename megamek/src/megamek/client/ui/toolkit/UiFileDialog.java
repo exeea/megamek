@@ -15,6 +15,7 @@ import java.util.function.Consumer;
 import java.util.prefs.Preferences;
 
 import megamek.client.ui.widgets.Actor;
+import megamek.client.ui.widgets.Cell;
 import megamek.client.ui.widgets.ChangeListener.ChangeEvent;
 import megamek.client.ui.widgets.Container;
 import megamek.client.ui.widgets.InputEvent;
@@ -58,11 +59,11 @@ public final class UiFileDialog implements AutoCloseable {
         }
     }
 
+    /** A null preference key leaves the last folder to the caller, such as the lobby's unit list routes. */
     public record Options(String title, Mode mode, String preferenceKey, Path directory, String fileName, Filter filter) {
         public Options {
             Objects.requireNonNull(title);
             Objects.requireNonNull(mode);
-            Objects.requireNonNull(preferenceKey);
             Objects.requireNonNull(fileName);
             Objects.requireNonNull(filter);
         }
@@ -83,6 +84,7 @@ public final class UiFileDialog implements AutoCloseable {
     private final Label status;
     private final UiTip statusTip;
     private final Label filterLabel;
+    private final Cell<Actor> optionSlot;
     private final Table nameRow = new Table();
     private final UiButton back, forward, up, accept;
     private final List<Actor> tabOrder = new ArrayList<>();
@@ -174,7 +176,10 @@ public final class UiFileDialog implements AutoCloseable {
         body.add(browser).grow().minSize(0).row();
         filterLabel = ui.label("", "hud-small", 12, UiTheme.MUTED);
         filterLabel.setEllipsis(true);
-        body.add(filterLabel).minWidth(0).padTop(10).row();
+        Table filterRow = new Table();
+        filterRow.add(filterLabel).growX().minWidth(0);
+        optionSlot = filterRow.add();
+        body.add(filterRow).minWidth(0).padTop(10).row();
         nameRow.add(ui.label(UiKit.text("FileDialog.name"), "hud-small", 13, UiTheme.TEXT)).padRight(10);
         nameRow.add(name).height(32).growX().minWidth(0);
         body.add(nameRow).padTop(8).row();
@@ -205,8 +210,16 @@ public final class UiFileDialog implements AutoCloseable {
 
     /** Reopens this picker; an already-open picker is left intact. */
     public void show(Stage stage, Options options, Consumer<Path> done) {
+        show(stage, options, null, done);
+    }
+
+    /** Shows a caller-owned checkbox alongside the file type when this save has an optional setting. */
+    public void show(Stage stage, Options options, UiKit.Checkbox option, Consumer<Path> done) {
         if (disposed) { throw new IllegalStateException("File dialog is closed"); }
         if (isOpen()) { return; }
+        tabOrder.remove(optionSlot.getActor());
+        optionSlot.setActor(option);
+        if (option != null) { tabOrder.add(tabOrder.indexOf(name) + 1, option); }
         this.options = options;
         this.done = Objects.requireNonNull(done);
         previousFocus = stage.getKeyboardFocus();
@@ -233,7 +246,7 @@ public final class UiFileDialog implements AutoCloseable {
         layer.validate();
         stage.setKeyboardFocus(options.mode() == Mode.FOLDER ? entries : name);
         work(() -> {
-            String remembered = preferences.get(options.preferenceKey(), "");
+            String remembered = options.preferenceKey() == null ? "" : preferences.get(options.preferenceKey(), "");
             Path initial = FileDialogPaths.initial(remembered, options.directory());
             var found = FileDialogPaths.list(initial, false, options.filter());
             var shortcuts = FileDialogPaths.places(options.directory());
@@ -242,6 +255,9 @@ public final class UiFileDialog implements AutoCloseable {
     }
 
     public boolean isOpen() { return layer.getStage() != null && layer.isVisible(); }
+
+    /** Answer a pending prompt when its owner closes. */
+    public void cancel() { finish(null); }
 
     private TextField field(String id) {
         TextField field = new TextField("", ui.skin, "hud");
@@ -305,8 +321,12 @@ public final class UiFileDialog implements AutoCloseable {
             search.setText("");
             if (options.mode() == Mode.OPEN) { name.setText(""); }
         }
-        preferences.put(options.preferenceKey(), path.toString());
+        remember(path);
         filter(); controls();
+    }
+
+    private void remember(Path path) {
+        if (options.preferenceKey() != null) { preferences.put(options.preferenceKey(), path.toString()); }
     }
 
     private void filter() {
@@ -382,6 +402,11 @@ public final class UiFileDialog implements AutoCloseable {
         boolean command = stage.host().ctrl();
         boolean alt = stage.host().alt();
         if (key == Keys.ESCAPE) { finish(null); return true; }
+        if ((key == Keys.SPACE || key == Keys.ENTER || key == Keys.NUMPAD_ENTER)
+              && stage.getKeyboardFocus() instanceof UiKit.Checkbox checkbox) {
+            checkbox.toggle();
+            return true;
+        }
         if (key == Keys.TAB) {
             int direction = stage.host().shift() ? -1 : 1;
             int index = tabOrder.indexOf(stage.getKeyboardFocus());
@@ -460,8 +485,9 @@ public final class UiFileDialog implements AutoCloseable {
     }
 
     private void finish(Path path) {
-        if (!isOpen()) { return; }
-        if (path != null && path.getParent() != null) { preferences.put(options.preferenceKey(), path.getParent().toString()); }
+        // A window can detach its stage before the owner cancels an outstanding save.
+        if (done == null) { return; }
+        if (path != null && path.getParent() != null) { remember(path.getParent()); }
         Consumer<Path> callback = done;
         dismiss();
         callback.accept(path);

@@ -120,14 +120,22 @@ class EntityListFileTeamClassificationTest {
 
     @Test
     void victoryRecordRetainsSurvivorsAndSalvageWhenTheGameResetsDuringFileSelection() throws Exception {
-        Game game = gameWith(unit(SURVIVOR_UNIT, localPlayer), unit(ENEMY_UNIT, enemy));
+        Entity survivor = unit(SURVIVOR_UNIT, localPlayer);
+        Entity opponent = unit(ENEMY_UNIT, enemy);
+        survivor.setCanon(false);
+        opponent.setCanon(false);
+        Game game = gameWith(survivor, opponent);
         Client client = mock(Client.class);
         when(client.getGame()).thenReturn(game);
         when(client.getLocalPlayer()).thenReturn(localPlayer);
         String expected = writeMul(game, false);
-        String record = EntityListFile.victoryRecord(client);
+        String record = EntityListFile.victoryRecord(client, false);
+        String embedded = EntityListFile.victoryRecord(client, true);
         game.reset();
         assertEquals(expected, record);
+        assertFalse(record.contains("<construction_data "));
+        assertTrue(sectionOf(embedded, "survivors").contains("<construction_data "));
+        assertTrue(sectionOf(embedded, "salvage").contains("<construction_data "));
         assertTrue(sectionOf(record, "survivors").contains("Atlas"));
         assertTrue(sectionOf(record, "salvage").contains("Archer"));
     }

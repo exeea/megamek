@@ -91,16 +91,45 @@ public final class LobbyFiles {
         public boolean save() {
             return route.save();
         }
+
+        /** The same MUL dialog serves the lobby, standalone generators and battle results. */
+        public static Ask mul(Route route, File directory, @Nullable String name) {
+            String title = route == Route.EXPORT_FORCE ? "ForceGeneratorDialog.exportMUL.title"
+                  : "ClientGUI.saveUnitListFileDialog.title";
+            return new Ask(route, directory, Messages.getString(title),
+                  Messages.getString("ClientGUI.descriptionMULFiles"), List.of(MUL, "xml"), name);
+        }
     }
 
-    /** Shows the file dialog of an {@link Ask}. */
+    /** A single save decision. Each dialog starts with a fresh choice, independent of previous exports. */
+    public record MulSave(File file, boolean embedUnits) {
+        public static final boolean EMBED_BY_DEFAULT = true;
+
+        public MulSave {
+            file = withMul(file);
+        }
+
+        public void write(ArrayList<Entity> units) throws IOException {
+            EntityListFile.saveTo(file, units, embedUnits);
+        }
+    }
+
+    /** A file picker returning a file or, for a MUL save, the file and its custom design option. */
     @FunctionalInterface
-    public interface Chooser {
-        /**
-         * Shows the dialog; {@code chosen} then gets the file on the Swing thread, or null when the player cancels.
-         * A file to save to has one of the ask's extensions.
-         */
-        void choose(Ask ask, Consumer<File> chosen);
+    public interface Chooser<T> {
+        /** Answers on the client event thread with the selected value, or null on cancellation. */
+        void choose(Ask ask, Consumer<T> chosen);
+
+        /** Finish the route even if the player cancels or using the file fails. */
+        default void choose(Ask ask, Consumer<T> chosen, Runnable done) {
+            choose(ask, value -> {
+                try {
+                    chosen.accept(value);
+                } finally {
+                    done.run();
+                }
+            });
+        }
     }
 
     /** How the routes tell the player what went wrong. */
@@ -122,12 +151,14 @@ public final class LobbyFiles {
         private File saveList = new File(".");
     }
 
-    private final Chooser chooser;
+    private final Chooser<File> chooser;
+    private final Chooser<MulSave> mulChooser;
     private final Report report;
     private final Folders folders;
 
-    public LobbyFiles(Chooser chooser, Report report, Folders folders) {
+    public LobbyFiles(Chooser<File> chooser, Chooser<MulSave> mulChooser, Report report, Folders folders) {
         this.chooser = Objects.requireNonNull(chooser);
+        this.mulChooser = Objects.requireNonNull(mulChooser);
         this.report = Objects.requireNonNull(report);
         this.folders = Objects.requireNonNull(folders);
     }
@@ -147,19 +178,13 @@ public final class LobbyFiles {
                   Messages.getString(route.save() ? "ClientGui.LoadoutSaveDialog.title"
                         : "ClientGui.LoadoutLoadDialog.title"),
                   Messages.getString("Lobby.files.loadoutFiles"), List.of("adf"), null);
-            case SAVE_UNIT_LIST -> new Ask(route, folders.saveList,
-                  Messages.getString("ClientGUI.saveUnitListFileDialog.title"),
-                  Messages.getString("ClientGUI.descriptionMULFiles"), List.of(MUL),
-                  (name == null) ? null : name + '.' + MUL);
+            case SAVE_UNIT_LIST, EXPORT_FORCE -> Ask.mul(route, folders.saveList,
+                  name == null ? null : name + '.' + MUL);
             case LOAD_UNIT_LIST -> new Ask(route, folders.loadList,
                   Messages.getString("ClientGUI.openUnitListFileDialog.title"),
                   Messages.getString("Lobby.files.unitListFiles"), List.of(MUL, "mmu"), null);
             case EXPORT_SPRITE -> new Ask(route, null, Messages.getString("ExportUnitSpriteDialog.title"),
                   Messages.getString("Lobby.files.pngFiles"), List.of("png"), (name == null) ? null : name + ".png");
-            case EXPORT_FORCE -> new Ask(route, folders.saveList,
-                  Messages.getString("ForceGeneratorDialog.exportMUL.title"),
-                  Messages.getString("ClientGUI.descriptionMULFiles"), List.of(MUL),
-                  (name == null) ? null : name + '.' + MUL);
             case EXPORT_STATS -> new Ask(route, folders.saveList, Messages.getString("Save.text"),
                   Messages.getString("Lobby.files.mmuFiles"), List.of(STATS),
                   (name == null) ? null : name + '.' + STATS);
@@ -207,7 +232,7 @@ public final class LobbyFiles {
 
     /** Asks for a file and saves {@code options} to it; {@code done} runs once saved or cancelled. */
     public void saveGameOptions(Vector<IBasicOption> options, Runnable done) {
-        choose(ask(Route.SAVE_GAME_OPTIONS, null), file -> {
+        chooser.choose(ask(Route.SAVE_GAME_OPTIONS, null), file -> {
             if (file != null) {
                 File saved = withXml(file);
                 GameOptions.saveOptions(options, saved.getAbsolutePath());
@@ -264,7 +289,7 @@ public final class LobbyFiles {
 
     /** Asks for a file and saves {@code tree} to it; {@code done} runs once saved or cancelled. */
     public void saveLoadout(MunitionTree tree, Runnable done) {
-        choose(ask(Route.SAVE_LOADOUT, null), file -> {
+        chooser.choose(ask(Route.SAVE_LOADOUT, null), file -> {
             if (file != null) {
                 String path = file.getAbsolutePath();
                 String saved = path.toLowerCase(Locale.ROOT).endsWith(".adf") ? path : path + ".adf";
@@ -306,15 +331,14 @@ public final class LobbyFiles {
             done.run();
             return;
         }
-        choose(ask(Route.SAVE_UNIT_LIST, player.getName()), file -> {
-            if (file == null) {
+        mulChooser.choose(ask(Route.SAVE_UNIT_LIST, player.getName()), save -> {
+            if (save == null) {
                 return;
             }
-            folders.saveList = folder(file, folders.saveList);
-            File saved = withMul(file);
+            folders.saveList = folder(save.file(), folders.saveList);
             try {
-                int count = writeUnitList(saved, game, player);
-                LOGGER.info("[LobbyFiles] Saved {} unit(s) to {}", count, saved);
+                int count = writeUnitList(save, game, player);
+                LOGGER.info("[LobbyFiles] Saved {} unit(s) to {}", count, save.file());
             } catch (Exception failure) {
                 LOGGER.error(failure, "saveListFile");
                 report.message(Messages.getString("ClientGUI.errorSavingFile"), String.valueOf(failure.getMessage()));
@@ -328,11 +352,11 @@ public final class LobbyFiles {
             return;
         }
         List<MekSummary> chosen = List.copyOf(hand);
-        chooser.choose(ask(Route.SAVE_UNIT_LIST, null), file -> {
-            if (file == null) {
+        mulChooser.choose(ask(Route.SAVE_UNIT_LIST, null), save -> {
+            if (save == null) {
                 return;
             }
-            folders.saveList = folder(file, folders.saveList);
+            folders.saveList = folder(save.file(), folders.saveList);
             ArrayList<Entity> units = new ArrayList<>();
             for (MekSummary summary : chosen) {
                 Entity unit = summary.loadEntity();
@@ -343,28 +367,28 @@ public final class LobbyFiles {
                 units.add(unit);
             }
             try {
-                EntityListFile.saveTo(withMul(file), units);
+                save.write(units);
             } catch (IOException | RuntimeException failure) {
-                LOGGER.error(failure, "Could not save random army to {}", file);
+                LOGGER.error(failure, "Could not save random army to {}", save.file());
                 report.message(Messages.getString("ClientGUI.errorSavingFile"), String.valueOf(failure.getMessage()));
             }
         });
     }
 
     /**
-     * Writes {@code player}'s units to {@code file} as a unit list in force tree order, each stamped with its force
+     * Writes {@code player}'s units as a unit list in force tree order, each stamped with its force
      * while it is written, so the list reloads with its forces as they were arranged.
      *
      * @return how many units it wrote
      */
-    public static int writeUnitList(File file, Game game, Player player) throws IOException {
+    public static int writeUnitList(MulSave save, Game game, Player player) throws IOException {
         ArrayList<Entity> units = new ArrayList<>(game.getForces()
               .sortedInTreeOrder(game.getPlayerEntities(player, false)));
         for (Entity unit : units) {
             unit.setForceString(game.getForces().forceStringFor(unit));
         }
         try {
-            EntityListFile.saveTo(file, units);
+            save.write(units);
             return units.size();
         } finally {
             // A stamp left behind would outrank the live force tree the next time the unit is written
@@ -382,7 +406,7 @@ public final class LobbyFiles {
 
     /** Asks for a unit list and has {@code loader} read it; {@code done} runs once read or cancelled. */
     public void loadUnitList(ListLoader loader, Runnable done) {
-        choose(ask(Route.LOAD_UNIT_LIST, null), file -> {
+        chooser.choose(ask(Route.LOAD_UNIT_LIST, null), file -> {
             if (file == null) {
                 return;
             }
@@ -443,22 +467,11 @@ public final class LobbyFiles {
      * Asks for a file, suggesting the force's name, in the unit lists' folder, and hands it to {@code write} as a MUL
      * file; nothing when cancelled.
      */
-    public void exportForce(String forceName, Consumer<File> write) {
-        chooser.choose(ask(Route.EXPORT_FORCE, forceName), file -> {
-            if (file != null) {
-                folders.saveList = folder(file, folders.saveList);
-                write.accept(withMul(file));
-            }
-        });
-    }
-
-    /** Asks with {@code ask}, hands the choice to {@code use}, then runs {@code done}, even when {@code use} fails. */
-    private void choose(Ask ask, Consumer<File> use, Runnable done) {
-        chooser.choose(ask, file -> {
-            try {
-                use.accept(file);
-            } finally {
-                done.run();
+    public void exportForce(String forceName, Consumer<MulSave> write) {
+        mulChooser.choose(ask(Route.EXPORT_FORCE, forceName), save -> {
+            if (save != null) {
+                folders.saveList = folder(save.file(), folders.saveList);
+                write.accept(save);
             }
         });
     }

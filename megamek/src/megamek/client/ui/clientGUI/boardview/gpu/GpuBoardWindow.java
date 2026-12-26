@@ -43,6 +43,7 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 import jakarta.annotation.Nullable;
 import megamek.client.Client;
 import megamek.client.lobby.GameMasterUnitTools;
+import megamek.client.lobby.LobbyFiles;
 import megamek.client.lobby.LobbyGameMaster;
 import megamek.client.lobby.UnitDamageForm;
 import megamek.client.ui.Messages;
@@ -681,9 +682,12 @@ public final class GpuBoardWindow {
 
     /** Release native ownership before handing the window to another scene. */
     void endStandalone() {
+        if (gameCards != null) {
+            gameCards.dispose();
+            gameCards = null;
+        }
         gameHud = null;
         gameCamera = null;
-        gameCards = null;
         presented = false;
         GpuNativeDialogOwner owner = nativeOwner;
         nativeOwner = null;
@@ -1198,6 +1202,11 @@ public final class GpuBoardWindow {
     }
 
     private static DialogAnswer ask(AbstractClientGUI gui, DialogRequest request) {
+        GpuBoardWindow window = focusForPrompt(gui);
+        return window != null && window.source instanceof GpuBoardSource game ? game.ask(request) : null;
+    }
+
+    private static @Nullable GpuBoardWindow focusForPrompt(AbstractClientGUI gui) {
         GpuBoardWindow window = active;
         if (!SwingUtilities.isEventDispatchThread() || window == null || window.gui != gui || !window.asksPrompts()
               || Thread.holdsLock(GpuBoardWindow.class)) {
@@ -1205,7 +1214,7 @@ public final class GpuBoardWindow {
         }
         // Like dialogListener's toFront() for Swing prompts: a prompt during another application's use is not hidden.
         window.focus();
-        return window.source instanceof GpuBoardSource game ? game.ask(request) : null;
+        return window;
     }
 
     /**
@@ -1283,27 +1292,12 @@ public final class GpuBoardWindow {
     /** EDT: as {@link #chooseFile(ClientGUI, File, String, FileNameExtensionFilter, boolean)}, for a full request. */
     @SuppressWarnings("OptionalAssignedToNull")
     static @Nullable Optional<File> chooseFile(ClientGUI gui, SystemFileDialog.Request request) {
-        GpuBoardWindow window = active;
-        if (!SwingUtilities.isEventDispatchThread() || window == null || window.gui != gui || !window.asksPrompts()
-              || Thread.holdsLock(GpuBoardWindow.class)) {
+        GpuBoardWindow window = focusForPrompt(gui);
+        if (window == null) {
             return null;
         }
-        window.focus();
-        AtomicReference<SystemFileDialog.Choice> chosen = new AtomicReference<>();
-        AtomicBoolean answered = new AtomicBoolean();
-        SecondaryLoop loop = Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
-        SystemFileDialog.show(request, () -> window.nativeOwner,
-              gui::getFrame, window::fileDialogBusy,
-              choice -> {
-                  chosen.set(choice);
-                  answered.set(true);
-                  loop.exit();
-              });
-        // The answer comes in a later event, inside the loop, unless the smoke tests' fake gives it at once
-        if (!answered.get()) {
-            loop.enter();
-        }
-        SystemFileDialog.Choice choice = chosen.get();
+        SystemFileDialog.Choice choice = waitForChoice(done -> SystemFileDialog.show(request, () -> window.nativeOwner,
+              gui::getFrame, window::fileDialogBusy, done));
         if (choice == null) {
             return Optional.empty();
         }
@@ -1318,6 +1312,40 @@ public final class GpuBoardWindow {
             }
         }
         return Optional.of(choice.file());
+    }
+
+    /** EDT: select the file and custom design option together. As in chooseFile, null requests the fallback UI. */
+    @SuppressWarnings("OptionalAssignedToNull")
+    public static @Nullable Optional<LobbyFiles.MulSave> chooseMul(ClientGUI gui, LobbyFiles.Ask ask) {
+        GpuBoardWindow window = focusForPrompt(gui);
+        if (window == null) {
+            return null;
+        }
+        LobbyFiles.MulSave save = waitForChoice(done -> GpuHost.post(() -> {
+            LobbyNativeDialogs cards = window.cards();
+            if (cards == null || window.closing) {
+                SwingUtilities.invokeLater(() -> done.accept(null));
+            } else {
+                cards.saveMul(ask, done);
+            }
+        }));
+        return Optional.ofNullable(save);
+    }
+
+    /** Keep processing EDT events until the picker answers, including a synchronous answer from a test picker. */
+    private static <T> @Nullable T waitForChoice(Consumer<Consumer<T>> show) {
+        AtomicReference<T> chosen = new AtomicReference<>();
+        AtomicBoolean answered = new AtomicBoolean();
+        SecondaryLoop loop = Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
+        show.accept(choice -> {
+            chosen.set(choice);
+            answered.set(true);
+            loop.exit();
+        });
+        if (!answered.get()) {
+            loop.enter();
+        }
+        return chosen.get();
     }
 
     /**

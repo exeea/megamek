@@ -82,6 +82,7 @@ import megamek.client.event.BoardViewEvent;
 import megamek.client.event.BoardViewListener;
 import megamek.client.lobby.DecliningLobbyPrompts;
 import megamek.client.lobby.LobbyCommands;
+import megamek.client.lobby.LobbyFiles;
 import megamek.client.lobby.MegaMekLabPrint;
 import megamek.client.ratgenerator.GenerationContext;
 import megamek.client.ui.Messages;
@@ -359,7 +360,7 @@ public class ClientGUI extends AbstractClientGUI
      * Save and Open dialogs for MegaMek Unit List (mul) files.
      */
     private JFileChooser dlgLoadList;
-    private JFileChooser dlgSaveList;
+    private File saveListDirectory = new File(".");
     private final Client client;
     /** What each phase showed, for the summary GIF the player may ask for at the end of the game. */
     private GameSummary gameSummary = new GameSummary();
@@ -2750,19 +2751,15 @@ public class ClientGUI extends AbstractClientGUI
         return dlgLoadList;
     }
 
-    /** The chooser unit lists save with, kept so that it opens where the last list was saved. */
-    private JFileChooser saveListChooser() {
-        if (dlgSaveList == null) {
-            dlgSaveList = new JFileChooser(".");
-            dlgSaveList.setLocation(frame.getLocation().x + 150, frame.getLocation().y + 100);
-            dlgSaveList.setDialogTitle(Messages.getString("ClientGUI.saveUnitListFileDialog.title"));
-            dlgSaveList.setFileFilter(mulFilter());
+    private @Nullable LobbyFiles.MulSave chooseMul(String filename) {
+        var ask = LobbyFiles.Ask.mul(LobbyFiles.Route.SAVE_UNIT_LIST, saveListDirectory,
+              filename + CG_FILE_EXTENSION_MUL);
+        var choice = GpuBoardWindow.chooseMul(this, ask);
+        var save = choice == null ? new MULSaveDialog(ask).choose(frame) : choice.orElse(null);
+        if (save != null) {
+            saveListDirectory = save.file().getAbsoluteFile().getParentFile();
         }
-        return dlgSaveList;
-    }
-
-    private static FileNameExtensionFilter mulFilter() {
-        return new FileNameExtensionFilter(Messages.getString("ClientGUI.descriptionMULFiles"), CG_FILEPATH_MUL);
+        return save;
     }
 
     /** Developer Utility: Save game to quicksave.sav.gz without any prompts. */
@@ -2790,24 +2787,10 @@ public class ClientGUI extends AbstractClientGUI
             return;
         }
 
-        // Default to the player's name.
-        File unitFile = chooseFile(saveListChooser(), mulFilter(), true,
-              filename + CG_FILE_EXTENSION_MUL);
-        if (unitFile != null) {
-            if (!(unitFile.getName().toLowerCase().endsWith(CG_FILE_EXTENSION_MUL) || unitFile.getName()
-                  .toLowerCase()
-                  .endsWith(CG_FILE_EXTENSION_XML))) {
-                try {
-                    unitFile = new File(unitFile.getCanonicalPath() + CG_FILE_EXTENSION_MUL);
-                } catch (Exception ignored) {
-                    // nothing needs to be done here
-                    return;
-                }
-            }
-
+        var save = chooseMul(filename);
+        if (save != null) {
             try {
-                // Save the player's entities to the file.
-                EntityListFile.saveTo(unitFile, unitList);
+                save.write(unitList);
             } catch (Exception ex) {
                 logger.error(ex, "saveListFile");
                 doAlertDialog(Messages.getString("ClientGUI.errorSavingFile"), ex.getMessage());
@@ -2947,18 +2930,14 @@ public class ClientGUI extends AbstractClientGUI
             }
             try {
                 // Capture before opening the chooser: it pumps events and a host can force a reset.
-                String record = EntityListFile.victoryRecord(client);
-                File unitFile = chooseFile(saveListChooser(), mulFilter(), true,
-                      client.getLocalPlayer().getName() + CG_FILE_EXTENSION_MUL);
-                if (unitFile == null) {
+                String embedded = EntityListFile.victoryRecord(client, true);
+                String references = EntityListFile.victoryRecord(client, false);
+                var save = chooseMul(client.getLocalPlayer().getName());
+                if (save == null) {
                     return null;
                 }
-                String name = unitFile.getName().toLowerCase(Locale.ROOT);
-                if (!name.endsWith(CG_FILE_EXTENSION_MUL) && !name.endsWith(CG_FILE_EXTENSION_XML)) {
-                    unitFile = new File(unitFile.getPath() + CG_FILE_EXTENSION_MUL);
-                }
-                Files.writeString(unitFile.toPath(), record);
-                return unitFile;
+                Files.writeString(save.file().toPath(), save.embedUnits() ? embedded : references);
+                return save.file();
             } catch (IOException failure) {
                 throw new UncheckedIOException(failure);
             }

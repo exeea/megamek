@@ -54,6 +54,7 @@ import megamek.client.ui.clientGUI.GUIPreferences;
 import megamek.client.ui.clientGUI.MegaMekGUI;
 import megamek.client.ui.clientGUI.VulkanTestClientGUI;
 import megamek.client.ui.panels.phaseDisplay.PhysicalDisplay;
+import megamek.client.ui.toolkit.UiKit;
 import megamek.client.ui.util.MegaMekController;
 import megamek.client.ui.widgets.Actor;
 import megamek.client.ui.widgets.Button;
@@ -62,6 +63,7 @@ import megamek.client.ui.widgets.Group;
 import megamek.client.ui.widgets.InputProcessor;
 import megamek.client.ui.widgets.ScrollPane;
 import megamek.client.ui.widgets.Slider;
+import megamek.client.ui.widgets.TextField;
 import megamek.common.Player;
 import megamek.common.board.Coords;
 import megamek.common.enums.GamePhase;
@@ -140,7 +142,7 @@ final class VulkanClientCheck {
             // A cold software Vulkan run can spend over two minutes preparing the client and map.
             complete.orTimeout(5, TimeUnit.MINUTES);
             int installed = complete.join();
-            if (installed != 1 || check.step != 21) { throw new AssertionError("Client stopped at " + check.step); }
+            if (installed != 1 || check.step != 22) { throw new AssertionError("Client stopped at " + check.step); }
             System.out.println("Verified Vulkan host, viewport, EID to tactical, unit display, selection, stale and modal guards, "
                   + "Next, phase keys, shared HUD prompt, window gestures, movement, deployment, firing and battle exports");
         } finally {
@@ -523,11 +525,10 @@ final class VulkanClientCheck {
                 if (battle.hud.isModal()) { throw new AssertionError("Victory blocked the board"); }
                 capture(session, "battle-results");
                 gif = Files.createTempFile("battle-results", ".gif");
-                mul = Files.createTempFile("battle-results", ".mul");
+                mul = gif.resolveSibling(gif.getFileName() + ".mul");
                 gif.toFile().deleteOnExit();
                 mul.toFile().deleteOnExit();
-                SystemFileDialog.fake((request, answer) ->
-                      answer.accept(request.filter().accept(gif.toFile()) ? gif.toFile() : mul.toFile()));
+                SystemFileDialog.fake((request, answer) -> answer.accept(gif.toFile()));
                 button(session, "log-close");
                 step++;
             } else if (step == 15) {
@@ -539,7 +540,17 @@ final class VulkanClientCheck {
             } else if (step == 17) {
                 button(session, "results-units");
                 step++;
-            } else if (step == 18 && visibleButton(session, "dock-main") != null) {
+            } else if (step == 18 && visibleButton(session, "file-accept") != null) {
+                UiKit.Checkbox include = battle.stage().getRoot().findActor("mul-embed-units");
+                if (!include.isTicked() || visibleButton(session, "mul-embed-units") == null) {
+                    throw new AssertionError("Missing or unchecked custom unit option");
+                }
+                TextField name = battle.stage().getRoot().findActor("file-name");
+                name.setText(mul.toString());
+                capture(session, "battle-results-mul");
+                button(session, "file-accept");
+                step++;
+            } else if (step == 19 && visibleButton(session, "dock-main") != null) {
                 VulkanUiCheck.onSwing(VulkanClientCheck::verifyHidden);
                 if (!Files.readString(mul).contains("<survivors>") || ImageIO.read(gif.toFile()) == null) {
                     throw new AssertionError("The results did not export the player's units and animated map");
@@ -551,13 +562,13 @@ final class VulkanClientCheck {
                 });
                 capture(session, "battle-results-saved");
                 step++;
-            } else if (step == 19) {
+            } else if (step == 20) {
                 Actor announcement = battle.stage().getRoot().findActor("results-announcement");
                 if (announcement.getColor().a > 0) { return; }
                 capture(session, "battle-results-review");
                 button(session, "dock-main");
                 step++;
-            } else if (step == 20) {
+            } else if (step == 21) {
                 VulkanUiCheck.onSwing(() -> {
                     if (!victoryReady) { throw new AssertionError("Return to Lobby did not acknowledge Victory"); }
                 });

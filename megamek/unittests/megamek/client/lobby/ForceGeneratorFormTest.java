@@ -178,6 +178,7 @@ class ForceGeneratorFormTest {
     @Test
     void theExportWritesOnlyTheIncludedUnits(@TempDir Path folder) throws Exception {
         Entity kept = load("Leopard (2537)");
+        kept.setCanon(false);
         Entity leftOut = load("Cheetah F-11");
         ForceDescriptor command = named("Lance");
         ForceDescriptor leftOutNode = unit(leftOut);
@@ -187,8 +188,9 @@ class ForceGeneratorFormTest {
         ForceGeneratorForm form = new ForceGeneratorForm(command);
 
         File file = folder.resolve("force.mul").toFile();
-        assertEquals(1, form.export(file, new GameOptions()));
+        assertEquals(1, form.export(new LobbyFiles.MulSave(file, true), new GameOptions()));
         String written = Files.readString(file.toPath());
+        assertTrue(written.contains("<construction_data "));
         assertTrue(written.contains("Leopard"));
         assertFalse(written.contains("Cheetah"), "the left-out unit is not saved");
     }

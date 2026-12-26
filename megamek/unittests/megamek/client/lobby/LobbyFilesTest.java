@@ -52,9 +52,14 @@ class LobbyFilesTest {
     private final List<String> messages = new ArrayList<>();
     private final List<LobbyError> errors = new ArrayList<>();
     private final LobbyFiles.Folders folders = new LobbyFiles.Folders();
+    private boolean embedUnits = true;
     private final LobbyFiles files = new LobbyFiles((ask, chosen) -> {
         asked.add(ask);
         chosen.accept(answers.poll());
+    }, (ask, chosen) -> {
+        asked.add(ask);
+        File file = answers.poll();
+        chosen.accept(file == null ? null : new LobbyFiles.MulSave(file, embedUnits));
     }, new LobbyFiles.Report() {
         @Override
         public void error(LobbyError error, Object... args) {
@@ -239,6 +244,8 @@ class LobbyFilesTest {
         Player player = new Player(0, "Kai");
         game.addPlayer(0, player);
         Entity atlas = new MekFileParser(new File("testresources/data/mekfiles/Atlas AS7-D.mtf")).getEntity();
+        atlas.setCanon(false);
+        atlas.setModel("Custom A&B");
         atlas.setGame(game);
         atlas.setId(game.getNextEntityId());
         atlas.setCrew(new Crew(CrewType.SINGLE));
@@ -252,7 +259,11 @@ class LobbyFilesTest {
         assertEquals("Kai.mul", asked.get(0).name());
         File saved = folder.resolve("company.mul").toFile();
         assertTrue(saved.isFile(), ".mul is added as the Swing client adds it");
-        assertEquals(1, new MULParser(saved, null).getEntities().size());
+        assertTrue(Files.readString(saved.toPath()).contains("<construction_data "));
+        var units = new MULParser(saved, null).getEntities();
+        assertEquals(1, units.size());
+        assertEquals(atlas.getModel(), units.getFirst().getModel());
+        assertEquals(atlas.getWeaponList().size(), units.getFirst().getWeaponList().size());
         assertEquals("", atlas.getForceString(), "the force stamps are cleared after saving");
         assertEquals(folder.toFile().getAbsoluteFile(), files.ask(LobbyFiles.Route.SAVE_UNIT_LIST, "Kai").directory());
 
@@ -262,6 +273,22 @@ class LobbyFilesTest {
         assertEquals(List.of(saved), read);
         assertEquals(2, done.get());
         assertEquals(folder.toFile().getAbsoluteFile(), files.ask(LobbyFiles.Route.LOAD_UNIT_LIST, null).directory());
+
+        embedUnits = false;
+        File references = answer("references.MUL");
+        files.saveUnitList(game, player, done::incrementAndGet);
+        assertFalse(Files.readString(references.toPath()).contains("<construction_data "));
+
+        embedUnits = true;
+        atlas.setModel("AS7-D");
+        atlas.setCanon(true);
+        File canonical = answer("canonical.xml");
+        files.saveUnitList(game, player, done::incrementAndGet);
+        assertFalse(Files.readString(canonical.toPath()).contains("<construction_data "));
+        answer(null);
+        files.saveUnitList(game, player, done::incrementAndGet);
+        assertEquals(5, done.get(), "a cancellation also completes once");
+        assertTrue(messages.isEmpty());
     }
 
     @Test
@@ -317,14 +344,15 @@ class LobbyFilesTest {
     @Test
     void aGeneratedForceExportsAsAUnitListAndRemembersTheFolder() {
         answer("lance");
-        List<File> written = new ArrayList<>();
+        embedUnits = false;
+        List<LobbyFiles.MulSave> written = new ArrayList<>();
         files.exportForce("Davion Lance", written::add);
         LobbyFiles.Ask ask = asked.get(0);
         assertTrue(ask.save());
         assertEquals(Messages.getString("ForceGeneratorDialog.exportMUL.title"), ask.title());
         assertEquals("Davion Lance.mul", ask.name());
-        assertEquals(List.of("mul"), ask.extensions());
-        assertEquals(List.of(folder.resolve("lance.mul").toFile()), written, ".mul is added");
+        assertEquals(List.of("mul", "xml"), ask.extensions());
+        assertEquals(List.of(new LobbyFiles.MulSave(folder.resolve("lance.mul").toFile(), false)), written);
         assertEquals(folder.toFile().getAbsoluteFile(), files.ask(LobbyFiles.Route.SAVE_UNIT_LIST, "Kai").directory(),
               "the unit lists' folder is where the force went");
         answer(null);

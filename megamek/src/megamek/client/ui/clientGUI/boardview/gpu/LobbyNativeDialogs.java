@@ -13,6 +13,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import javax.swing.SwingUtilities;
 
 import jakarta.annotation.Nullable;
 import megamek.client.lobby.AlphaStrikeStatsForm;
@@ -31,6 +32,7 @@ import megamek.client.lobby.GameMasterUnitTools;
 import megamek.client.lobby.GameOptionsForm;
 import megamek.client.lobby.HelpDocument;
 import megamek.client.lobby.LanceRoleForm;
+import megamek.client.lobby.LobbyFiles;
 import megamek.client.lobby.LobbyForces;
 import megamek.client.lobby.LobbyGameMaster;
 import megamek.client.lobby.LobbyRequisition;
@@ -54,6 +56,7 @@ import megamek.client.ui.design.DesignTokens;
 import megamek.client.ui.settings.ClientSettingsForm;
 import megamek.client.ui.toolkit.UiChoice;
 import megamek.client.ui.toolkit.UiDialog;
+import megamek.client.ui.toolkit.UiFileDialog;
 import megamek.client.ui.toolkit.UiKit;
 import megamek.client.ui.util.KeyCommandBind;
 import megamek.client.ui.widgets.Drawable;
@@ -82,6 +85,7 @@ final class LobbyNativeDialogs {
     private final UiKit kit;
     private final Stage stage;
     private final boolean motion;
+    private UiFileDialog mulPicker;
     /** The game options' width (tokens.md): dialog.lg and dialog.sm, the navigation beside a page of options. */
     static final float OPTIONS_WIDTH = DesignTokens.shipped().size().get("dialog.lg")
           + DesignTokens.shipped().size().get("dialog.sm");
@@ -131,12 +135,37 @@ final class LobbyNativeDialogs {
 
     /** Whether a dialog shows; the lobby behind it takes no keys meanwhile. */
     boolean isOpen() {
-        return !open.isEmpty() && open.peek().dialog().isOpen();
+        return (mulPicker != null && mulPicker.isOpen()) || (!open.isEmpty() && open.peek().dialog().isOpen());
     }
 
     /** Closes the top dialog, as Cancel would. */
     void cancel() {
-        close();
+        if (mulPicker != null && mulPicker.isOpen()) {
+            mulPicker.cancel();
+        } else {
+            close();
+        }
+    }
+
+    /** The system file chooser has no accessory controls. Keep the filename and design choice on one HUD card. */
+    void saveMul(LobbyFiles.Ask ask, Consumer<LobbyFiles.MulSave> chosen) {
+        if (mulPicker == null) {
+            mulPicker = new UiFileDialog(kit);
+        } else if (mulPicker.isOpen()) {
+            SwingUtilities.invokeLater(() -> chosen.accept(null));
+            return;
+        }
+        UiKit.Checkbox include = kit.checkbox(Messages.getString("ClientGUI.saveUnitListFileDialog.embedUnits"),
+              LobbyFiles.MulSave.EMBED_BY_DEFAULT);
+        include.setName("mul-embed-units");
+        kit.tip(include).setText(Messages.getString("ClientGUI.saveUnitListFileDialog.embedUnits.tooltip"));
+        var options = new UiFileDialog.Options(ask.title(), UiFileDialog.Mode.SAVE, null,
+              ask.directory().toPath(), ask.name() == null ? "" : ask.name(),
+              new UiFileDialog.Filter(ask.filterName(), ask.extensions()));
+        mulPicker.show(stage, options, include, path -> {
+            var save = path == null ? null : new LobbyFiles.MulSave(path.toFile(), include.isTicked());
+            SwingUtilities.invokeLater(() -> chosen.accept(save));
+        });
     }
 
     /**
@@ -1041,6 +1070,11 @@ final class LobbyNativeDialogs {
 
     /** As the screen goes: closes every dialog and stops the picture thread. */
     void dispose() {
+        if (mulPicker != null) {
+            mulPicker.cancel();
+            mulPicker.close();
+            mulPicker = null;
+        }
         while (!open.isEmpty()) {
             close();
         }

@@ -33,27 +33,24 @@
 
 package megamek.client.ui.dialogs.randomArmy;
 
-import megamek.client.ui.Messages;
-import megamek.common.loaders.MekSummary;
-import megamek.common.units.Entity;
-import megamek.common.units.EntityListFile;
-
-import javax.swing.AbstractAction;
-import javax.swing.Action;
-import javax.swing.JButton;
-import javax.swing.JComponent;
-import javax.swing.JFileChooser;
-import javax.swing.JFrame;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.FlowLayout;
 import java.awt.event.ActionEvent;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import javax.swing.AbstractAction;
+import javax.swing.Action;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JFrame;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
 
-import static megamek.client.ui.clientGUI.ClientGUI.CG_FILEPATH_MUL;
+import megamek.client.lobby.LobbyFiles;
+import megamek.client.ui.Messages;
+import megamek.client.ui.dialogs.MULSaveDialog;
+import megamek.common.loaders.MekSummary;
+import megamek.common.units.Entity;
 
 /**
  * This Random Army Dialog is shown in MM's main menu. It allows generating armies and saving the chosen units to a MUL
@@ -78,8 +75,6 @@ public class MMMainMenuRandomArmyDialog extends AbstractRandomArmyDialog {
         return buttonPanel;
     }
 
-    // TODO: Unify MUL saving
-
     Action saveAction = new AbstractAction(Messages.getString("ChatLounge.butSaveList")) {
         @Override
         public void actionPerformed(ActionEvent e) {
@@ -93,21 +88,14 @@ public class MMMainMenuRandomArmyDialog extends AbstractRandomArmyDialog {
                 return;
             }
 
-            var dlgSaveList = new JFileChooser(".");
-
-            dlgSaveList.setDialogTitle(Messages.getString("ClientGUI.saveUnitListFileDialog.title"));
-            FileNameExtensionFilter filter = new FileNameExtensionFilter(Messages.getString(
-                  "ClientGUI.descriptionMULFiles"), CG_FILEPATH_MUL);
-            dlgSaveList.setFileFilter(filter);
-
-            int returnVal = dlgSaveList.showSaveDialog(parentFrame);
-            File unitFile = dlgSaveList.getSelectedFile();
-            if ((returnVal != JFileChooser.APPROVE_OPTION) || (unitFile == null)) {
+            var ask = LobbyFiles.Ask.mul(LobbyFiles.Route.SAVE_UNIT_LIST, new File("."), null);
+            var save = new MULSaveDialog(ask).choose(parentFrame);
+            if (save == null) {
                 return;
             }
 
             try {
-                EntityListFile.saveTo(unitFile, new ArrayList<>(unitList));
+                save.write(new ArrayList<>(unitList));
             } catch (Exception ex) {
                 JOptionPane.showMessageDialog(parentFrame,
                       "Error saving unitListFile",
@@ -115,5 +103,5 @@ public class MMMainMenuRandomArmyDialog extends AbstractRandomArmyDialog {
                       JOptionPane.ERROR_MESSAGE);
             }
         }
-   };
+    };
 }

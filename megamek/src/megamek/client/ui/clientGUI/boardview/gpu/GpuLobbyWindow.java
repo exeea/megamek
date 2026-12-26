@@ -180,7 +180,7 @@ public final class GpuLobbyWindow {
     });
     private final AtomicBoolean refreshQueued = new AtomicBoolean();
     private final GpuLobbyTools tools = new GpuLobbyTools(this);
-    private final LobbyFiles files = new LobbyFiles(this::chooseFile, new LobbyFiles.Report() {
+    private final LobbyFiles files = new LobbyFiles(this::chooseFile, this::chooseMul, new LobbyFiles.Report() {
         @Override
         public void error(LobbyError error, Object... args) {
             tools.asks().error(error, args);
@@ -1719,6 +1719,10 @@ public final class GpuLobbyWindow {
     /** EDT: asks for the file of a lobby file route in the system's file dialog; {@code chosen} gets null if none. */
     private void chooseFile(LobbyFiles.Ask ask, Consumer<File> chosen) {
         chooseFileOrNone(SystemFileDialog.Request.of(ask), ask.save() ? "Lobby.files.replace" : null, chosen);
+    }
+
+    private void chooseMul(LobbyFiles.Ask ask, Consumer<LobbyFiles.MulSave> chosen) {
+        onScreen(shown -> shown.nativeDialog(dialogs -> dialogs.saveMul(ask, chosen)));
     }
 
     /** EDT: as {@link #chooseFile(SystemFileDialog.Request, String, Consumer)}, but hands null on a cancel. */

@@ -108,7 +108,7 @@ final class GpuBattleTools implements GpuLobbyTools.Surface {
         files = new LobbyFiles((ask, chosen) -> {
             Optional<File> file = GpuBoardWindow.chooseFile(gui, SystemFileDialog.Request.of(ask));
             chosen.accept(file == null ? null : file.orElse(null));
-        }, new LobbyFiles.Report() {
+        }, (ask, chosen) -> open(dialogs -> dialogs.saveMul(ask, chosen)), new LobbyFiles.Report() {
             @Override
             public void error(LobbyError error, Object... args) {
                 String title = error.title();
