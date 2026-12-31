@@ -421,8 +421,10 @@ Token height uses occupied game levels (`Entity.height() + 1`) before visual sca
 one level, while large support vehicles such as the Saturn Harvester occupy two.
 Both Meeples and authored models display flight altitude above the occupied hex: altitude 1 over level-10 terrain
 is drawn at level 11. Movement playback uses each waypoint's hex elevation; landing returns to the landing surface.
-LAM and QuadVee forms use their captured movement mode and occupied height, with a brief tilt and smooth height
-transition on the conversion clock. Whole multi-hex tokens fit and center on the existing occupied footprint. A DropShip's token is its seven hex sections stitched into one image: `mekset.txt`'s `_whole` entries, made by mm-data's `tools/stitch_dropship_sections.py`. `EntityImage.loadWholeImage` camouflages it at the camouflage's own size, repeating mirrored across the image without a seam.
+LAM and QuadVee forms use their captured movement mode and occupied height, with a smooth height transition on the
+conversion clock. `MeepleConversion` acts the change out: a LAM token hops into a backflip, a QuadVee token rolls over
+low and lands hard. The artwork changes while the token is upside down, and a move before the conversion keeps the old
+artwork. In tactical view, where only the artwork is drawn, the icon turns over like a card instead. Whole multi-hex tokens fit and center on the existing occupied footprint. A DropShip's token is its seven hex sections stitched into one image: `mekset.txt`'s `_whole` entries, made by mm-data's `tools/stitch_dropship_sections.py`. `EntityImage.loadWholeImage` camouflages it at the camouflage's own size, repeating mirrored across the image without a seam.
 
 Token caps use clean camouflaged tileset artwork; walls use the shared camouflage shader. Whole-body damage, on
 tokens and on models without location parts (vehicles, aerospace, DropShips, naval), follows the unit's damage level,

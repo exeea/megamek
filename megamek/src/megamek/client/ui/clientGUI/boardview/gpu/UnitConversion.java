@@ -5,7 +5,9 @@ import megamek.common.units.UnitLocation;
 
 /** A bounded fold -> form switch -> deploy interval on UnitPlayback's clock. No game conversion rules live here. */
 final class UnitConversion {
-    static final float DURATION_SECONDS = .8f;
+    static final float DURATION_SECONDS = 1.6f;
+    /** The share of the clock at which the old form gives way to the new one. */
+    static final float SWAP = .45f;
     final BoardScene.Conversion event;
     float seconds;
 
@@ -23,11 +25,16 @@ final class UnitConversion {
     }
 
     BoardScene.Unit displayed() {
-        return seconds < DURATION_SECONDS * .5f ? event.before() : event.after();
+        return share() < SWAP ? event.before() : event.after();
     }
 
+    /** How much of the interval has played, 0 to 1. */
+    float share() { return Math.clamp(seconds / DURATION_SECONDS, 0, 1); }
+
+    /** An articulated body's fold: fully folded as the form changes. */
     float fold() {
-        float t = 1 - Math.abs(Math.clamp(seconds / DURATION_SECONDS, 0, 1) * 2 - 1);
+        float share = share();
+        float t = share < SWAP ? share / SWAP : (1 - share) / (1 - SWAP);
         return t * t * (3 - 2 * t);
     }
 
@@ -37,7 +44,7 @@ final class UnitConversion {
     }
 
     float progress() {
-        float t = Math.clamp(seconds / DURATION_SECONDS, 0, 1);
+        float t = share();
         return t * t * (3 - 2 * t);
     }
 

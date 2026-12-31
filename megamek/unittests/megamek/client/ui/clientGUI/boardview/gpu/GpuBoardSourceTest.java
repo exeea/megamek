@@ -882,6 +882,43 @@ class GpuBoardSourceTest {
         }
     }
 
+    /** A token is its artwork, so a unit that converts and then moves must keep its old picture until it converts. */
+    @Test
+    void aUnitThatConvertsBeforeItMovesKeepsItsOldArtworkUntilItConverts() throws Exception {
+        try (GpuBoardFixture fixture = GpuBoardFixture.create()) {
+            File file = new File("testresources/megamek/common/units/Shadow Hawk LAM SHD-X2.mtf");
+            Entity lam = new MekFileParser(file).getEntity();
+            Entity before = new MekFileParser(file).getEntity();
+            lam.setId(7);
+            before.setId(7);
+            before.setPosition(new Coords(5, 5));
+            SwingUtilities.invokeAndWait(() -> {
+                lam.setOwner(fixture.player);
+                lam.setDeployed(true);
+                fixture.game.addEntity(lam, false);
+                lam.setPosition(new Coords(5, 5));
+                fixture.source.refresh();
+            });
+            BoardScene.Pixels mekArtwork = fixture.source.takeFrame().scene().units().stream()
+                  .filter(unit -> unit.id() == 7).findFirst().orElseThrow().image();
+            Vector<UnitLocation> path = new Vector<>(List.of(new UnitLocation(7, new Coords(5, 6), 0, 0, 0, null,
+                  UnitLocation.Form.capture(before))));
+            SwingUtilities.invokeAndWait(() -> {
+                lam.setPosition(new Coords(5, 6));
+                lam.setConversionMode(LandAirMek.CONV_MODE_FIGHTER);
+                // The server marks a unit that converts, which has the board load its new artwork.
+                lam.setConvertingNow(true);
+                fixture.game.fireGameEvent(new GameEntityChangeEvent(fixture.game, lam, path, before));
+            });
+            SwingUtilities.invokeAndWait(() -> { });
+            BoardScene.Conversion conversion = fixture.source.takeFrame().timeline().stream()
+                  .filter(BoardScene.Conversion.class::isInstance).map(BoardScene.Conversion.class::cast)
+                  .findFirst().orElseThrow();
+            assertSame(mekArtwork, conversion.before().image(), "It starts as the Mek the board showed");
+            assertNotSame(mekArtwork, conversion.after().image(), "It ends as the fighter");
+        }
+    }
+
     @Test
     void landingFighterPlaybackDescendsFromItsFlightAltitude() throws Exception {
         try (GpuBoardFixture fixture = GpuBoardFixture.create()) {

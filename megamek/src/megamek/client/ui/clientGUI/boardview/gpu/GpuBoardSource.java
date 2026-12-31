@@ -1065,8 +1065,24 @@ final class GpuBoardSource implements BoardSource {
 
     private BoardScene.Unit inForm(BoardScene.Unit unit, Entity entity, BoardScene.Waypoint location, UnitLocation.Form form) {
         var model = UnitModelSelection.inForm(unit.model(), entity, unit.part(), MMStaticDirectoryManager.getMekTileset(), form);
-        return new BoardScene.Unit(unit.id(), unit.part(), unit.name(), location, unit.image(), false, unit.annotations(),
+        return new BoardScene.Unit(unit.id(), unit.part(), unit.name(), location, artwork(unit, form), false, unit.annotations(),
               unit.height(), form == null ? unit.airborne() : form.airborne(), model, unit.outlineRgb(), unit.footprint(), unit.attachment(), unit.heat());
+    }
+
+    /**
+     * The picture of a unit in {@code form}. The entity has only the picture of its newest form, so an earlier form's is
+     * the one the board last showed. A form the board never showed, such as one passed through mid-move, uses the newest.
+     */
+    private BoardScene.Pixels artwork(BoardScene.Unit unit, @Nullable UnitLocation.Form form) {
+        if (form == null || !hasPreviousScene()) { return unit.image(); }
+        for (var shown : frame.scene().units()) {
+            var shownForm = UnitConversion.form(shown);
+            if (shown.id() == unit.id() && shown.part() == unit.part() && shownForm != null
+                  && shownForm.mode() == form.mode() && shown.image() != null) {
+                return shown.image();
+            }
+        }
+        return unit.image();
     }
 
     /**
