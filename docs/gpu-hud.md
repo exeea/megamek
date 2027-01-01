@@ -689,11 +689,13 @@ Two board-space components are world meshes that `GpuBattleView` draws:
 
 **Region markings** The displayed weapon's range brackets are `GpuFireControl`'s continuous walls along the brackets'
 contours (`BoardFiringGeometry`) with the camera-facing S/M/L letters. 
-The visual range (`TacticalMark.SensorRange`) and the deployment zones (`BoardDeploymentGeometry`) stand
-upright through `BoardRangeBorder` in the tactical capture, which `GpuTactical` lays flat in the Tactical View.
+The visual range (`TacticalMark.SensorRange`) draws its running dashes through `BoardRangeBorder` in the tactical capture.
+The deployment and flee zones, picked hexes and the map editor's zones are `TacticalMark.Area`s: `VulkanAreas` drapes a
+line just inside the hex sides each one ends on (`BoardAreas`) over the terrain, with a soft glow inwards and, except in
+the editor, a tint over its hexes. The map's border ends no zone.
 During deployment, a full-board Any zone leaves the terrain untinted except for elevation-only and deadly hexes.
-Bounded Any zones and other deployment restrictions keep their tint and perimeter.
-MegaMek's movement envelope, the sensor ranges and the zones lie flat on their hex's plane; `GpuTactical` depth-tests
+Bounded Any zones and other deployment restrictions keep their tint and edge.
+MegaMek's movement envelope, the sensor ranges and the control zones lie flat on their hex's plane; `GpuTactical` depth-tests
 those markings two levels nearer (`PLANE_SEE_THROUGH_LEVELS`), so that the slopes and rocks inside their hex never
 cover them while a hill in front of the hex still does.
 

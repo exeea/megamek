@@ -3,9 +3,11 @@ package megamek.client.ui.clientGUI.boardview;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.util.Collection;
 
 import megamek.client.ui.clientGUI.GUIPreferences;
 import megamek.common.RangeType;
+import megamek.common.board.Coords;
 
 /** The look both boards give the tactical marks, in hex units: bands, lines, colours and the border layout. */
 public final class TacticalStyle {
@@ -131,6 +133,11 @@ public final class TacticalStyle {
             case RangeType.RANGE_EXTREME -> "E";
             default -> "";
         };
+    }
+
+    /** Hexes picked for a command or listed for the player to see, in the short range colour. */
+    public static TacticalMark.Area pickedHexes(Collection<Coords> hexes) {
+        return new TacticalMark.Area(hexes, rangeColor(RangeType.RANGE_SHORT), true);
     }
 
     /** A sensor range bracket's colour. */

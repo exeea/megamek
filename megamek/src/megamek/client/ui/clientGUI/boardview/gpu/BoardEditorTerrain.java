@@ -5,10 +5,14 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.font.FontRenderContext;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import megamek.client.ui.Messages;
 import megamek.client.ui.clientGUI.boardview.BoardTactical;
+import megamek.client.ui.clientGUI.boardview.TacticalMark;
 import megamek.common.Hex;
 import megamek.common.board.Coords;
 import megamek.common.enums.BasementType;
@@ -44,14 +48,12 @@ final class BoardEditorTerrain {
         return List.copyOf(result);
     }
 
-    /** A deployment hex's marker: its zone colour's ring and the zone IDs, on the hex's annotation plane. */
+    /** A deployment hex's zone in the colour of its set of zone IDs, and the IDs. */
     static BoardTactical capture(Hex hex, Coords coords) {
         if (!hex.containsTerrain(Terrains.DEPLOYMENT_ZONE)) { return BoardTactical.EMPTY; }
         int mask = hex.getTerrain(Terrains.DEPLOYMENT_ZONE).getExits();
         Color color = Color.getHSBColor(Math.floorMod(mask * 137, 360) / 360f, .42f, 1);
         var centre = BoardTacticalGeometry.centre(coords);
-        var ring = BoardTacticalGeometry.fill(BoardTacticalGeometry.ring(1, 2), centre, color.getRGB(),
-              BoardTactical.Playback.HIDE_DURING_MOVEMENT, new BoardTactical.HexBorder(centre, 1, 2, 1, true), null);
         // The IDs as the game reads them and the Edit panel shows them, centred under the hex's middle.
         String zones = megamek.client.ui.boardeditor.BoardEditorSession.zoneIds(mask);
         String label = zones.isEmpty() ? Messages.getString("BoardEditor.deploymentZoneMarker.none")
@@ -59,6 +61,21 @@ final class BoardEditorTerrain {
         Font font = new Font(Font.DIALOG, Font.BOLD, 8);
         float width = (float) font.getStringBounds(label, new FontRenderContext(null, false, false)).getWidth();
         var text = new BoardTactical.Text(label, font, -width / 2, 25, Color.WHITE.getRGB());
-        return new BoardTactical(List.of(ring), List.of(new BoardTactical.Label(centre, text)));
+        return new BoardTactical(List.of(), List.of(new BoardTactical.Label(centre, text))).withAreas(
+              List.of(new TacticalMark.Area(List.of(coords), color, false)));
+    }
+
+    /** The board's markers, the hexes of one zone colour joined to one area. */
+    static BoardTactical join(Collection<BoardTactical> markers) {
+        List<BoardTactical.Label> labels = new ArrayList<>();
+        Map<Color, List<Coords>> zones = new HashMap<>();
+        for (BoardTactical marker : markers) {
+            labels.addAll(marker.labels());
+            marker.areas().forEach(zone -> zones.computeIfAbsent(zone.color(), color -> new ArrayList<>())
+                  .addAll(zone.hexes()));
+        }
+        // No fill: the author edits the surfaces under it.
+        return new BoardTactical(List.of(), labels).withAreas(zones.entrySet().stream().map(zone -> new TacticalMark.Area(
+              zone.getValue(), zone.getKey(), false)).toList());
     }
 }

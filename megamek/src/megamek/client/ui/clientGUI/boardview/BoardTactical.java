@@ -11,8 +11,8 @@ import megamek.common.actions.AirGroundAttack;
 import megamek.common.board.Coords;
 
 /** Immutable drawing commands in tactical units (board units at hex scale 1, y down); game state stays on Swing. */
-public record BoardTactical(List<Fill> fills, List<Label> labels, List<Wall> walls, List<Fill> flatWalls, Ruler ruler,
-      List<GroundRun> runs) {
+public record BoardTactical(List<Fill> fills, List<Label> labels, List<Wall> walls, List<Fill> flatWalls,
+      List<TacticalMark.Area> areas, Ruler ruler, List<GroundRun> runs) {
     public record GroundRun(int actor, String aircraft, AirGroundAttack.Footprint area, List<Coords> track,
           int enemies, int friends, String attackPhase) {
         public GroundRun {
@@ -36,15 +36,19 @@ public record BoardTactical(List<Fill> fills, List<Label> labels, List<Wall> wal
     }
 
     public BoardTactical(List<Fill> fills, List<Label> labels, List<Wall> walls, List<Fill> flatWalls, Ruler ruler) {
-        this(fills, labels, walls, flatWalls, ruler, List.of());
+        this(fills, labels, walls, flatWalls, List.of(), ruler, List.of());
+    }
+
+    public BoardTactical withAreas(List<TacticalMark.Area> areas) {
+        return new BoardTactical(fills, labels, walls, flatWalls, areas, ruler, runs);
     }
 
     public BoardTactical withRuler(Ruler ruler) {
-        return new BoardTactical(fills, labels, walls, flatWalls, ruler, runs);
+        return new BoardTactical(fills, labels, walls, flatWalls, areas, ruler, runs);
     }
 
     public BoardTactical withRuns(List<GroundRun> runs) {
-        return new BoardTactical(fills, labels, walls, flatWalls, ruler, runs);
+        return new BoardTactical(fills, labels, walls, flatWalls, areas, ruler, runs);
     }
 
     /** EDT-owned measurement snapshot. Heights are absolute display levels; null transitions mean no effect. */
@@ -56,6 +60,7 @@ public record BoardTactical(List<Fill> fills, List<Label> labels, List<Wall> wal
         labels = List.copyOf(labels);
         walls = List.copyOf(walls);
         flatWalls = List.copyOf(flatWalls);
+        areas = List.copyOf(areas);
         runs = List.copyOf(runs);
     }
 
@@ -69,7 +74,8 @@ public record BoardTactical(List<Fill> fills, List<Label> labels, List<Wall> wal
               Stream.concat(settled.walls.stream().filter(wall -> retained(wall.playback(), hideMovement)),
                     walls.stream().filter(wall -> wall.playback() == Playback.LIVE)).toList(),
               Stream.concat(settled.flatWalls.stream().filter(fill -> retained(fill.playback(), hideMovement)),
-                    flatWalls.stream().filter(fill -> fill.playback() == Playback.LIVE)).toList(), ruler, settled.runs);
+                    flatWalls.stream().filter(fill -> fill.playback() == Playback.LIVE)).toList(),
+              hideMovement ? List.of() : settled.areas, ruler, settled.runs);
     }
 
     private static boolean retained(Playback playback, boolean hideMovement) {
@@ -110,11 +116,7 @@ public record BoardTactical(List<Fill> fills, List<Label> labels, List<Wall> wal
     }
 
     /** Anchor is the hex centre in tactical units; the fill's contours remain the generic fallback. */
-    public record HexBorder(Point anchor, double padding, double width, float scale, boolean zone) {
-        public HexBorder(Point anchor, double padding, double width, float scale) {
-            this(anchor, padding, width, scale, false);
-        }
-    }
+    public record HexBorder(Point anchor, double padding, double width, float scale) { }
 
     /**
      * A plane anchor places any shape on its owner hex's flat annotation plane, {@code planeHeight} levels above the hex;

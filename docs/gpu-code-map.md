@@ -213,7 +213,8 @@ Use the feature guides for algorithms, asset contracts and coupled changes.
 | `GpuBoardSkin`, `GpuPanelDock` | Own native skin/font assets and shared dock layout/visibility. |
 | `GpuReportLog`, `GpuReportPanel`, `GpuReportText` | Capture already-filtered reports on Swing, display them and retain glyph-based link hit areas. |
 | `BoardTacticalGeometry` | Tessellates/clips client-supplied tactical shapes and defines common hex-marker placement. |
-| `BoardFiringGeometry`, `BoardDeploymentGeometry` | Build visual range/attack/deployment geometry from captured legality and boundaries. |
+| `BoardFiringGeometry` | Builds visual range/attack geometry from captured legality and boundaries. |
+| `BoardAreas`, `VulkanAreas` | Find the hex sides each marked zone ends on and draw its line, glow and tint over the terrain. |
 | `BoardEditorTerrain`, `BoardImpassable` | Describe editor/restriction markers without changing physical terrain or legality. |
 | `GpuTactical`, `GpuFireControl` | Own native tactical meshes/text and depth-tested firing/range volumes. |
 | `GpuMarkers`, `GpuHexText` | Place shared marker artwork and readable captured hex labels over the scene. |

@@ -1,7 +1,6 @@
 /* Copyright (C) 2026 The MegaMek Team. SPDX-License-Identifier: GPL-3.0-or-later */
 package megamek.client.ui.clientGUI.boardview.gpu;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,12 +22,12 @@ final class VulkanTactical {
     /** Depth-test annotations above their own hex slopes while allowing hills in front to occlude them. */
     static final float PLANE_SEE_THROUGH_LEVELS = 2;
     private static final float COPLANAR_DEPTH_FAR = 1f - .000001f;
-    private static final float DEPLOYMENT_TINT_ALPHA = .18f;
     private final VulkanScene.Picking ground;
     private final VulkanShapes batch;
     private final float[] biased = new float[VulkanCellDrape.CONSTANTS];
     private final VulkanHexGrid grid;
     private final VulkanCellDrape dashes;
+    private final VulkanAreas areas;
     private final FloatArray ribbons = new FloatArray();
     private final IntArray patterns = new IntArray();
     private final Map<BoardTactical.Outline, Integer> styles = new HashMap<>();
@@ -40,20 +39,23 @@ final class VulkanTactical {
     private int previous;
     private float red, green, blue;
 
-    VulkanTactical(VulkanShapes batch, VulkanScene.Picking ground, VulkanCellDrape dashes, VulkanCellDrape grid) {
+    VulkanTactical(VulkanShapes batch, VulkanScene.Picking ground, VulkanCellDrape dashes, VulkanCellDrape areas,
+          VulkanCellDrape grid) {
         this.ground = ground;
         this.batch = batch;
         this.dashes = dashes;
+        this.areas = new VulkanAreas(areas, ground);
         this.grid = new VulkanHexGrid(grid);
     }
 
     void advance(float elapsed) {
-        // A common multiple of the deployment (5+3) and visual range (2+2) patterns.
+        // A multiple of the visual range's pattern (2+2).
         scroll = (scroll + BoardTacticalGeometry.OUTLINE_SCROLL_SPEED * elapsed) % 8;
     }
 
     void update(BoardScene scene, Coords hover, boolean planning, boolean tactical, GpuBattleStatus.Arc arc,
           boolean shading) {
+        areas.update(scene, scene == null ? List.of() : scene.tactical().areas());
         if (tactical && scene != null) { grid.update(scene, arc, shading); }
         var next = scene == null ? BoardTactical.EMPTY : scene.tactical();
         Coords highlighted = !planning && hover != null && scene != null && scene.tile(hover) != null
@@ -76,19 +78,13 @@ final class VulkanTactical {
             dashes.geometry(ribbons.items, 0);
             return;
         }
-        var zone = BoardDeploymentGeometry.zoneFills(scene);
-        var perimeter = BoardDeploymentGeometry.perimeter(scene, zone);
-        var edges = new ArrayList<>(next.walls());
-        edges.addAll(BoardDeploymentGeometry.walls(scene, perimeter));
-        var walls = BoardRangeBorder.join(edges);
+        var walls = BoardRangeBorder.join(next.walls());
         var clipper = new BoardTacticalGeometry.Clipper();
 
         // Surround the shared range with the two wall styles. A camera switch changes only the draw range.
         fills(scene, next.flatWalls(), clipper, false);
-        fills(scene, perimeter, clipper, false);
         walls(scene, walls, false, true, clipper);
         commonStart = batch.triangleCount();
-        zone.forEach((coords, fill) -> tint(coords, fill.argb()));
         fills(scene, next.fills(), clipper, false);
         // A lying border's band is among the fills. Its outline lies on the ground in both views.
         walls(scene, walls, true, true, clipper);
@@ -139,24 +135,8 @@ final class VulkanTactical {
           boolean flat) {
         for (int i = 0; i < list.size(); i++) {
             var fill = list.get(i);
-            if (BoardDeploymentGeometry.isZone(fill) || (fill.planeAnchor() != null) != flat) { continue; }
+            if ((fill.planeAnchor() != null) != flat) { continue; }
             BoardTacticalGeometry.drape(scene, fill, i, this::triangle, ground.surfaces()::get, clipper);
-        }
-    }
-
-    /** Whole-hex ownership includes cliff faces outside the hex footprint and the installed bridge deck. */
-    private void tint(Coords coords, int argb) {
-        var surface = ground.surfaces().get(coords);
-        float alpha = (argb >>> 24) / 255f * DEPLOYMENT_TINT_ALPHA;
-        for (var faces : List.of(surface.ground(), surface.water(), surface.walls())) {
-            for (var face : faces) {
-                // Rocks keep their own colour: they stand on the tinted ground.
-                if (face.finish() != BoardSurface.Finish.OUTCROP) { triangle(face.a(), face.b(), face.c(), argb, alpha); }
-            }
-        }
-        var bridge = ground.bridges().get(coords);
-        if (bridge != null) {
-            for (var face : bridge.facets()) { triangle(face.a(), face.b(), face.c(), argb, alpha); }
         }
     }
 
@@ -186,9 +166,10 @@ final class VulkanTactical {
 
     int draw(VkCommandBuffer cmd, VulkanTarget target, VulkanCamera camera, boolean tactical) {
         if (captured == null) { return 0; }
-        int calls = 0;
+        // The zones lie under the other markings.
+        int calls = areas.draw(cmd, target, camera);
         if (batch.triangleCount() != 0) {
-            try (var pass = batch.begin(cmd, target)) { calls = draw(pass, camera, tactical); }
+            try (var pass = batch.begin(cmd, target)) { calls += draw(pass, camera, tactical); }
         }
         if (dashes.triangleCount() != 0) {
             coplanar(camera.camera, biased);

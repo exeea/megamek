@@ -3,8 +3,10 @@ package megamek.client.ui.clientGUI.boardview;
 
 import java.awt.Color;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.annotation.Nullable;
 import megamek.common.Facing;
@@ -23,6 +25,15 @@ import megamek.common.units.VTOL;
  * by direction ({@code borders}).
  */
 public sealed interface TacticalMark {
+    /** Hexes marked as one zone: a line along its edge, with a tint over its hexes when {@code filled}. */
+    record Area(Set<Coords> hexes, Color color, boolean filled) implements TacticalMark {
+        public Area(Collection<Coords> hexes, Color color, boolean filled) { this(Set.copyOf(hexes), color, filled); }
+
+        public Area {
+            hexes = Set.copyOf(hexes);
+        }
+    }
+
     /**
      * One hex of where a unit can move, banded in its movement colour; {@code height} is that of a building's walkable
      * surface over the hex where the move ends on it, else 0.
@@ -31,7 +42,7 @@ public sealed interface TacticalMark {
         public Envelope(Coords coords, int borders, Color color) { this(coords, borders, color, 0); }
     }
 
-    /** One hex of a weapon range bracket ({@code RangeType}); also the plain highlight of picked hexes. */
+    /** One hex of a weapon range bracket ({@code RangeType}). */
     record WeaponRange(Coords coords, int borders, int bracket) implements TacticalMark { }
 
     /** A weapon range bracket's letter on a hex. */

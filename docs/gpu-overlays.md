@@ -10,7 +10,8 @@ change how already-visible information is displayed.
 | --- | --- |
 | `BoardTacticalMarks`, `BoardTacticalGraphics` | Draw the client's markings (its `TacticalMark` records, highlights, deployment, sheets) on the hex lattice on Swing, with their playback category. |
 | `BoardFieldOfView`, `GpuFieldOfView` | Share the client LOS/sensor classification and upload its per-hex rendering mask. |
-| `BoardTacticalGeometry`, `BoardFiringGeometry`, `BoardDeploymentGeometry` | Convert captured paths, boundaries and footprints into common board geometry. |
+| `BoardTacticalGeometry`, `BoardFiringGeometry` | Convert captured paths, boundaries and footprints into common board geometry. |
+| `BoardAreas`, `VulkanAreas` | Mark the deployment and flee zones and picked hexes (`TacticalMark.Area`): a line along the edge and a tint. |
 | `GpuTactical`, `GpuFireControl` | Draw tactical primitives, range walls and attack lines. |
 | `BoardMarker`, `GpuMarkers`, `GpuCutout` | Describe visible point symbols and build/place their raised artwork. |
 | `UnitAnnotations`, `GpuHexText` | Present unit annotations and board text with the relevant placement/visibility rules. |

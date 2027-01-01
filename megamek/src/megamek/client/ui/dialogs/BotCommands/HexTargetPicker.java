@@ -57,8 +57,8 @@ import megamek.client.ui.clientGUI.ClientGUI;
 import megamek.client.ui.clientGUI.boardview.BoardClientState;
 import megamek.client.ui.clientGUI.boardview.BoardHexPick;
 import megamek.client.ui.clientGUI.boardview.TacticalMark;
+import megamek.client.ui.clientGUI.boardview.TacticalStyle;
 import megamek.client.ui.clientGUI.boardview.overlay.ToastLevel;
-import megamek.common.RangeType;
 import megamek.common.board.Coords;
 import megamek.common.enums.GamePhase;
 import megamek.common.event.GameListenerAdapter;
@@ -78,9 +78,6 @@ import megamek.common.util.Distractable;
  * @author HammerGS
  */
 public class HexTargetPicker implements BoardHexPick {
-
-    // bitmask for drawing all six hex edges of the highlight sprite
-    private static final int ALL_HEX_BORDERS = 63;
 
     private final ClientGUI clientGUI;
     private final BoardClientState boardView;
@@ -244,7 +241,7 @@ public class HexTargetPicker implements BoardHexPick {
             clientGUI.addToast(ToastLevel.WARNING, Messages.getString("BotCommandPanel.HexPicker.tooMany", maxHexes));
             return;
         }
-        TacticalMark highlight = new TacticalMark.WeaponRange(coords, ALL_HEX_BORDERS, RangeType.RANGE_SHORT);
+        TacticalMark highlight = TacticalStyle.pickedHexes(List.of(coords));
         pickedHexes.put(coords, highlight);
         boardView.addMarks(List.of(highlight));
         renumber();

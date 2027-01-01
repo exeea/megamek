@@ -590,12 +590,7 @@ public final class BoardClientState implements BoardGlyphContext, AutoCloseable 
               || (game.getPhase().isLounge() && showLobbyPlayerDeployment);
     }
 
-    /** The width of one player's band in {@link #drawAllDeployment}; the bands nest 2 apart. */
-    public int deploymentBorderWidth() {
-        return 1 + 10 / game.getNoOfPlayers();
-    }
-
-    /** The players whose deployment areas {@link #drawAllDeployment} shows, in their band order. */
+    /** The players whose deployment areas the board shows, in their drawing order. */
     public List<Player> deploymentPlayers() {
         List<Player> players = game.getPlayersList();
         final var gameOptions = game.getOptions();

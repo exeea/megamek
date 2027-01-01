@@ -6,8 +6,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import megamek.client.ui.clientGUI.boardview.BoardTactical;
+import megamek.client.ui.clientGUI.boardview.TacticalMark;
 import megamek.common.Hex;
 import megamek.common.board.BoardDecoration;
 import megamek.common.board.BoardSceneryLayouts;
@@ -102,23 +105,19 @@ class BoardEditorTransformsTest {
         assertTrue(BoardDecals.footprint(new Coords(5, 5), edge, 10, 10).isEmpty());
     }
 
-    @Test void authoredDeploymentRetainsLabelsAndSharedPerimeterWithoutTerrainTint() {
-        List<BoardScene.Tile> tiles = new ArrayList<>();
-        List<BoardTactical.Fill> fills = new ArrayList<>(); List<BoardTactical.Label> labels = new ArrayList<>();
-        for (int x = 0; x < 2; x++) {
-            Coords at = new Coords(x, 0);
-            var marks = BoardEditorTerrain.capture(new Hex(x * 3, "deployment_zone:1:1", ""), at);
-            fills.addAll(marks.fills()); labels.addAll(marks.labels());
-            tiles.add(BoardScenes.newTile(at, x * 3, -1, false, 0, BoardScene.Surface.GRASS, List.of(),
-                  List.of()));
+    @Test void authoredDeploymentIsOneAreaPerColorWithALabelOnEveryHex() {
+        List<BoardTactical> markers = new ArrayList<>();
+        for (int x = 0; x < 3; x++) {
+            markers.add(BoardEditorTerrain.capture(new Hex(x * 3, "deployment_zone:1:" + (x < 2 ? 1 : 2), ""), new Coords(x, 0)));
         }
-        var scene = new BoardScene(0, 2, 1, tiles, List.of(), List.of(), -1, "", List.of(), null,
-              List.of(), List.of(), List.of(), new BoardTactical(fills, labels));
-        var outlines = BoardDeploymentGeometry.editorOutlines(scene);
-        assertEquals(10, outlines.walls().size(), "The shared internal edge is omitted");
-        assertEquals(2, outlines.flatWalls().size());
-        assertTrue(outlines.fills().stream().noneMatch(BoardDeploymentGeometry::isZone), "No zone fills reach the tint pass");
-        assertEquals(labels, outlines.labels());
-        assertTrue(labels.stream().anyMatch(label -> label.text().value().equals("Zone 1")));
+        markers.add(BoardEditorTerrain.capture(new Hex(0), new Coords(0, 1)));
+        var joined = BoardEditorTerrain.join(markers);
+        assertEquals(List.of("Zone 1", "Zone 1", "Zone 2"),
+              joined.labels().stream().map(label -> label.text().value()).sorted().toList());
+        assertEquals(Set.of(Set.of(new Coords(0, 0), new Coords(1, 0)), Set.of(new Coords(2, 0))),
+              joined.areas().stream().map(TacticalMark.Area::hexes).collect(Collectors.toSet()));
+        assertEquals(2, joined.areas().stream().map(TacticalMark.Area::color).distinct().count());
+        assertTrue(joined.areas().stream().allMatch(area -> !area.filled()),
+              "No tint over the edited surface");
     }
 }

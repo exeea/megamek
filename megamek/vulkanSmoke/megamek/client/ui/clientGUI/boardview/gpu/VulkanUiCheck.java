@@ -21,6 +21,7 @@ import megamek.client.ui.clientGUI.boardview.BoardElectronicWarfare;
 import megamek.client.ui.clientGUI.boardview.BoardMarker;
 import megamek.client.ui.clientGUI.boardview.BoardTactical;
 import megamek.client.ui.clientGUI.boardview.RulerModel;
+import megamek.client.ui.clientGUI.boardview.TacticalMark;
 import megamek.client.ui.clientGUI.boardview.spriteHandler.BotRouteSpriteHandler;
 import megamek.client.ui.toolkit.UiTheme;
 import megamek.client.ui.toolkit.UiTip;
@@ -552,19 +553,15 @@ record VulkanUiCheck(VulkanBoardSession view, VulkanBuffer readback, ByteBuffer 
         ui.mapMarks(board, plain, overlays, 0);
         if (!grid.equals(draw().slice(0, bytes))) { throw new AssertionError("Stale rear arc"); }
 
-        var center = BoardTacticalGeometry.centre(hex);
-        var fill = BoardTacticalGeometry.fill(BoardTacticalGeometry.ring(0, 2), center, 0xffd0c048,
-              BoardTactical.Playback.HIDE_DURING_MOVEMENT, new BoardTactical.HexBorder(center, 0, 2, 1, true), center);
+        var area = new TacticalMark.Area(hex.allAtDistanceOrLess(1), java.awt.Color.YELLOW, true);
         var zone = plain.withScene(new BoardScene(scene.boardId(), scene.width(), scene.height(), scene.tiles(),
               scene.units(), scene.plannedPath(), scene.selectedId(), scene.phase(), scene.commands(), scene.light(),
-              List.of(), List.of(), List.of(), new BoardTactical(List.of(fill), List.of())));
+              List.of(), List.of(), List.of(), BoardTactical.EMPTY.withAreas(List.of(area))));
         ui.mapMarks(board, zone, overlays, 0);
-        var first = ByteBuffer.allocate(bytes).put(0, draw(), 0, bytes);
-        ui.mapMarks(board, zone, overlays, .5f);
-        if (first.equals(draw().slice(0, bytes))) { throw new AssertionError("Static deployment dashes"); }
+        if (grid.equals(draw().slice(0, bytes))) { throw new AssertionError("No deployment zone"); }
         ui.mapMarks(board, plain, overlays, 0);
         if (!grid.equals(draw().slice(0, bytes))) { throw new AssertionError("Stale deployment border"); }
-        System.out.println("Verified ground marks, level shading, arcs, scrolling deployment dashes and clear");
+        System.out.println("Verified ground marks, level shading, arcs, a deployment zone and clear");
     }
 
     /** Vary only the board drawing commands over the same settled actors, lighting, camera and clock. */

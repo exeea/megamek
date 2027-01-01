@@ -248,13 +248,7 @@ final class GpuMapSource implements BoardSource {
                 badgeSnapshot = pendingBadges.isEmpty() ? Map.of() : Collections.unmodifiableMap(pendingBadges);
                 pendingBadges = null;
             }
-            editorTerrain = editor == null ? BoardTactical.EMPTY : new BoardTactical(
-                  terrainMarkers.values().stream().flatMap(value -> value.fills().stream()).toList(),
-                  terrainMarkers.values().stream().flatMap(value -> value.labels().stream()).toList());
-            if (editor != null) {
-                // Recompute boundaries only when their terrain changes, not on every hover/inspector refresh.
-                editorTerrain = BoardDeploymentGeometry.editorOutlines(mapScene(editorTerrain));
-            }
+            editorTerrain = editor == null ? BoardTactical.EMPTY : BoardEditorTerrain.join(terrainMarkers.values());
             images.retain(tiles);
         }
         Coords hover = hoverCoords;

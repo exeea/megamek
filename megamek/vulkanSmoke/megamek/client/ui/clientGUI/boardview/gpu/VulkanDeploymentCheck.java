@@ -99,8 +99,9 @@ final class VulkanDeploymentCheck {
         if (current == null) { throw new AssertionError("Missing deployer " + actor); }
         switch (step) {
             case OUTSIDE -> {
-                var zone = BoardDeploymentGeometry.zoneFills(frame.scene());
-                if (!zone.containsKey(first) || !zone.containsKey(second) || zone.containsKey(outside)
+                var zones = frame.scene().tactical().areas();
+                if (zones.size() != 1 || !zones.getFirst().hexes().containsAll(List.of(first, second))
+                      || zones.getFirst().hexes().contains(outside)
                       || frame.scene().units().stream().anyMatch(u -> u.id() == actor)) {
                     throw new AssertionError("Wrong deployment zone or ghost outside it");
                 }
@@ -130,7 +131,7 @@ final class VulkanDeploymentCheck {
             }
             case ANY -> {
                 verifyEmpty(session);
-                if (!BoardDeploymentGeometry.zoneFills(frame.scene()).isEmpty()
+                if (!frame.scene().tactical().areas().isEmpty()
                       || session.board().scene().units().stream().noneMatch(u -> u.id() == actor
                             && first.equals(u.location().coords()) && UnitPlacement.placingPreview(u, status))) {
                     throw new AssertionError("Unrestricted deployment must keep the preview without a zone");

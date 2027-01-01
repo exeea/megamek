@@ -111,7 +111,7 @@ class BoardTacticalGeometryTest {
             for (int depth : new int[] { -1, 5 }) {
                 for (boolean frozen : new boolean[] { false, true }) {
                     BoardScene scene = borderScene(fill, level, depth, frozen);
-                    assertEquals(new Coords(1, 1), BoardTacticalGeometry.borderCoords(scene, fill.border()));
+                    assertEquals(new Coords(1, 1), BoardTacticalGeometry.anchorCoords(scene, fill.border().anchor()));
                     for (int layer : new int[] { 0, 10000, 10001 }) {
                         List<BoardTacticalGeometry.Triangle> actual = new ArrayList<>();
                         BoardTacticalGeometry.drape(scene, fill, layer, actual::add, coords -> {
@@ -160,7 +160,7 @@ class BoardTacticalGeometryTest {
         assertFalse(BoardTacticalGeometry.floating(scene, generic, actual::add));
         assertFalse(BoardTacticalGeometry.floating(scene, ordinary, actual::add));
         var outside = hexBorder(new Coords(3, 1), true);
-        assertNull(BoardTacticalGeometry.borderCoords(scene, outside.border()));
+        assertNull(BoardTacticalGeometry.anchorCoords(scene, outside.border().anchor()));
         assertFalse(BoardTacticalGeometry.floating(scene, outside, actual::add));
         assertTrue(actual.isEmpty());
     }

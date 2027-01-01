@@ -27,6 +27,7 @@ import megamek.client.ui.clientGUI.boardview.BoardRangeBorder;
 import megamek.client.ui.clientGUI.boardview.BoardTactical;
 import megamek.common.board.Coords;
 import megamek.common.board.HexTile;
+import org.megamek.render.FloatArray;
 import org.megamek.render.math.Vector3;
 
 /** Tessellation and terrain clipping only; all tactical decisions are supplied by the client state. */
@@ -43,6 +44,8 @@ final class BoardTacticalGeometry {
     }
 
     private static final float WALL_CLEARANCE = 0.6f;
+    /** The {@link #rise} up to which a wall counts as upright, about three degrees. */
+    private static final float UPRIGHT = .05f;
     /** Shared clearance in world units for flat hex annotations, independent of animated unit bands. */
     static final float HEX_PLANE_CLEARANCE = .65f;
 
@@ -605,10 +608,6 @@ final class BoardTacticalGeometry {
         }
     }
 
-    static Coords borderCoords(BoardScene scene, BoardTactical.HexBorder border) {
-        return anchorCoords(scene, border.anchor());
-    }
-
     static Coords anchorCoords(BoardScene scene, BoardTactical.Point anchor) {
         if (anchor == null) { return null; }
         BoardScene.Tile tile = BoardGeometry.tile(scene, anchor.x() * BoardGeometry.hexScale(),
@@ -662,8 +661,6 @@ final class BoardTacticalGeometry {
         Map<PlaneFill, Area> areas = new LinkedHashMap<>();
         Map<PlaneFill, Integer> heights = new HashMap<>();
         for (BoardTactical.Fill fill : fills) {
-            // Deployment owns its perimeter curtains and omits these per-hex fills from the plane pass.
-            if (BoardDeploymentGeometry.isZone(fill)) { continue; }
             Coords coords = anchorCoords(scene, fill.planeAnchor());
             if (coords != null) {
                 PlaneFill plane = new PlaneFill(coords, fill.planeHeight() != 0, fill.argb(), fill.playback());
@@ -734,6 +731,45 @@ final class BoardTacticalGeometry {
             previous = next;
         }
         return result;
+    }
+
+    /**
+     * The ground a drape's pattern for one hex lies on: the tops of it and its neighbours that reach its bounds with
+     * their slopes, or with all their {@code cliffs}, as triangles of x, y, z and the two tags the drape's shader reads.
+     * The shader cuts them at the hex's sides.
+     */
+    static void footprint(BoardScene scene, Function<Coords, Surface> surfaces, Coords coords, boolean cliffs, float first,
+          float second, FloatArray triangles) {
+        int x = coords.getX(), y = coords.getY();
+        float left = x * BoardGeometry.TILE_WIDTH * .75f;
+        float top = (y + (x & 1) * .5f) * BoardGeometry.TILE_HEIGHT;
+        float right = left + BoardGeometry.TILE_WIDTH, bottom = top + BoardGeometry.TILE_HEIGHT;
+        int firstX = Math.max(0, (int) Math.floor(left / (BoardGeometry.TILE_WIDTH * .75f)) - 1);
+        int lastX = Math.min(scene.width() - 1, (int) Math.floor(right / (BoardGeometry.TILE_WIDTH * .75f)));
+        int firstY = Math.max(0, (int) Math.floor(top / BoardGeometry.TILE_HEIGHT) - 1);
+        int lastY = Math.min(scene.height() - 1, (int) Math.floor(bottom / BoardGeometry.TILE_HEIGHT));
+        float scale = BoardGeometry.hexScale();
+        float[] box = { left * scale, -bottom * scale, right * scale, -top * scale };
+        for (int cx = firstX; cx <= lastX; cx++) {
+            for (int cy = firstY; cy <= lastY; cy++) {
+                var surface = surfaces.apply(new Coords(cx, cy));
+                for (var faces : List.of(surface.top(), cliffs ? surface.walls() : surface.slopes())) {
+                    for (var face : faces) {
+                        // An upright face has no place in a hex seen from above: rounding would split it along their edge.
+                        if (meets(face, box) && (!cliffs || Math.abs(rise(face)) > UPRIGHT)) {
+                            footprint(face.a(), face.b(), face.c(), first, second, triangles);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    static void footprint(Vector3 a, Vector3 b, Vector3 c, float first, float second, FloatArray triangles) {
+        for (Vector3 point : List.of(a, b, c)) {
+            triangles.add(point.x, point.y, point.z);
+            triangles.add(first, second);
+        }
     }
 
     static float layerLift(int layer) {
@@ -852,11 +888,13 @@ final class BoardTacticalGeometry {
     /** The faces of a wall that lie back far enough to be walked and marked on: slopes and talus, not cliff faces. */
     static List<BoardSurface.Face> lying(List<BoardSurface.Face> walls) {
         List<BoardSurface.Face> result = new ArrayList<>();
-        for (BoardSurface.Face face : walls) {
-            Vector3 normal = new Vector3(face.b()).sub(face.a()).crs(new Vector3(face.c()).sub(face.a()));
-            if (normal.z > .35f * normal.len()) { result.add(face); }
-        }
+        for (BoardSurface.Face face : walls) { if (rise(face) > .35f) { result.add(face); } }
         return result;
+    }
+
+    /** How far a face looks up: 1 for level ground, 0 for an upright wall. */
+    private static float rise(BoardSurface.Face face) {
+        return new Vector3(face.b()).sub(face.a()).crs(new Vector3(face.c()).sub(face.a())).nor().z;
     }
 
     /** One geometry rebuild owns its scratch vertices; emitted triangles always own separate vertices. */

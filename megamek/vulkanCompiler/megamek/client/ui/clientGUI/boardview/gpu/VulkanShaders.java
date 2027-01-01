@@ -458,6 +458,9 @@ public final class VulkanShaders {
             compiler.compile("wall-dash.vert", shaderc_vertex_shader, read("wall-dash.vert"));
             compiler.compile("wall-dash.frag", shaderc_fragment_shader, read("wall-dash.frag")
                   .replace("// COLOR_SPACE", read("color-space.glsl")));
+            compiler.compile("area-field.vert", shaderc_vertex_shader, read("area-field.vert"));
+            compiler.compile("area-field.frag", shaderc_fragment_shader, read("area-field.frag")
+                  .replace("// COLOR_SPACE", read("color-space.glsl")));
             compiler.compile("unit-mask.frag", shaderc_fragment_shader, read("unit-mask.frag"));
             compiler.compile("cut-mask.frag", shaderc_fragment_shader, read("cut-mask.frag"));
             compiler.compile("unit-outline.frag", shaderc_fragment_shader, read("unit-outline.frag")

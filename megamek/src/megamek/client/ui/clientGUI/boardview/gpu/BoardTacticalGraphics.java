@@ -50,7 +50,6 @@ final class BoardTacticalGraphics extends AbstractGraphics2D {
     private BoardTactical.Point planeAnchor;
     private int planeHeight;
     private BoardTactical.Playback playback = BoardTactical.Playback.LIVE;
-    private boolean deploymentZone;
 
     BoardTacticalGraphics() {
         super(false);
@@ -76,7 +75,6 @@ final class BoardTacticalGraphics extends AbstractGraphics2D {
         planeAnchor = parent.planeAnchor;
         planeHeight = parent.planeHeight;
         playback = parent.playback;
-        deploymentZone = parent.deploymentZone;
     }
 
     BoardTactical snapshot() {
@@ -105,8 +103,7 @@ final class BoardTacticalGraphics extends AbstractGraphics2D {
               && transform.getScaleX() == transform.getScaleY() && transform.getScaleX() > 0
               && padding >= 0 && lineWidth > 0 && padding + lineWidth < BoardGeometry.TILE_HEIGHT / 2) {
             var centre = new BoardTactical.Point((float) transform.getTranslateX(), (float) transform.getTranslateY());
-            metadata = new BoardTactical.HexBorder(centre, padding, lineWidth, (float) transform.getScaleX(),
-                  deploymentZone);
+            metadata = new BoardTactical.HexBorder(centre, padding, lineWidth, (float) transform.getScaleX());
         }
         fill(border, fills, metadata, argb(), planeAnchor);
     }
@@ -121,14 +118,6 @@ final class BoardTacticalGraphics extends AbstractGraphics2D {
         } finally {
             local.dispose();
         }
-    }
-
-    /** The selected deployer's legal hexes: their borders form the deployment zone. */
-    static void drawDeployment(BoardTacticalGraphics graphics, Consumer<BoardTacticalGraphics> painter) {
-        draw(graphics, BoardTactical.Playback.HIDE_DURING_MOVEMENT, local -> {
-            local.deploymentZone = true;
-            painter.accept(local);
-        });
     }
 
     /** Units about {@code coords}' centre, which also anchors camera-facing text. */

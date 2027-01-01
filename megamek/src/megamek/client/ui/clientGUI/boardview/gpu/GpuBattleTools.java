@@ -44,6 +44,7 @@ import megamek.client.ui.PackageBugReportAction;
 import megamek.client.ui.clientGUI.ClientGUI;
 import megamek.client.ui.clientGUI.boardview.BoardClientState;
 import megamek.client.ui.clientGUI.boardview.TacticalMark;
+import megamek.client.ui.clientGUI.boardview.TacticalStyle;
 import megamek.client.ui.clientGUI.boardview.overlay.ToastLevel;
 import megamek.client.ui.settings.ClientSettingsForm;
 import megamek.client.ui.tileset.HexTileset;
@@ -51,7 +52,6 @@ import megamek.client.ui.tileset.TilesetManager;
 import megamek.client.ui.widgets.TextureRegionDrawable;
 import megamek.common.Hex;
 import megamek.common.Player;
-import megamek.common.RangeType;
 import megamek.common.SpecialHexDisplay;
 import megamek.common.board.Board;
 import megamek.common.board.BuildingEditSpec;
@@ -570,7 +570,6 @@ final class GpuBattleTools implements GpuLobbyTools.Surface {
      * thread, as is the brush that asks it for hexes and units.
      */
     private final class BrushBoard implements HexBrush.Host {
-        private static final int ALL_HEX_BORDERS = 63;
         private final int boardId;
         private final List<TacticalMark> marks = new ArrayList<>();
         private Consumer<Coords> clicked = coords -> {};
@@ -661,8 +660,8 @@ final class GpuBattleTools implements GpuLobbyTools.Surface {
             BoardClientState state = states.get(0);
             state.removeMarks(marks);
             marks.clear();
-            for (Coords coords : painted) {
-                marks.add(new TacticalMark.WeaponRange(coords, ALL_HEX_BORDERS, RangeType.RANGE_SHORT));
+            if (!painted.isEmpty()) {
+                marks.add(TacticalStyle.pickedHexes(painted));
             }
             state.addMarks(marks);
         }

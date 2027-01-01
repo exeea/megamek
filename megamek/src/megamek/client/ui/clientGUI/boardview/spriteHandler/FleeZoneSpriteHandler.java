@@ -36,7 +36,7 @@ import java.util.Collection;
 
 import megamek.client.ui.clientGUI.AbstractClientGUI;
 import megamek.client.ui.clientGUI.boardview.BoardClientState;
-import megamek.client.ui.clientGUI.boardview.TacticalMark;
+import megamek.client.ui.clientGUI.boardview.TacticalStyle;
 import megamek.common.board.Coords;
 
 public class FleeZoneSpriteHandler extends BoardViewSpriteHandler {
@@ -57,7 +57,7 @@ public class FleeZoneSpriteHandler extends BoardViewSpriteHandler {
         clear();
         BoardClientState boardView = clientGUI.getBoardState(boardId);
         if (boardView != null) {
-            addMarks(boardView, coords.stream().map(c -> new TacticalMark.WeaponRange(c, 63, 1)).toList());
+            addMark(boardView, TacticalStyle.pickedHexes(coords));
         }
     }
 }

@@ -3,7 +3,6 @@ package megamek.client.ui.clientGUI.boardview.gpu;
 
 import java.util.Arrays;
 import java.util.BitSet;
-import java.util.List;
 import java.util.function.Function;
 
 import jakarta.annotation.Nullable;
@@ -13,7 +12,6 @@ import megamek.common.board.Coords;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.megamek.render.FloatArray;
 import org.megamek.render.math.Color;
-import org.megamek.render.math.Vector3;
 import org.megamek.render.vulkan.VulkanCellDrape;
 import org.megamek.render.vulkan.VulkanTarget;
 
@@ -64,53 +62,9 @@ final class VulkanElectronicWarfare {
         triangles.clear();
         for (int i = covered.nextSetBit(0); i >= 0; i = covered.nextSetBit(i + 1)) {
             int x = i / shown.height(), y = i % shown.height();
-            carriers(scene, x, y);
+            BoardTacticalGeometry.footprint(scene, surfaces, new Coords(x, y), false, x, y, triangles);
         }
         drape.geometry(triangles.items, triangles.size);
-    }
-
-    /** Gather nearby tops and slopes reaching the hex's bounds. The shader clips them at the hex edge. */
-    private void carriers(BoardScene scene, int x, int y) {
-        float left = x * BoardGeometry.TILE_WIDTH * .75f;
-        float top = (y + (x & 1) * .5f) * BoardGeometry.TILE_HEIGHT;
-        float right = left + BoardGeometry.TILE_WIDTH, bottom = top + BoardGeometry.TILE_HEIGHT;
-        int firstX = Math.max(0, (int) Math.floor(left / (BoardGeometry.TILE_WIDTH * .75f)) - 1);
-        int lastX = Math.min(scene.width() - 1, (int) Math.floor(right / (BoardGeometry.TILE_WIDTH * .75f)));
-        int firstY = Math.max(0, (int) Math.floor(top / BoardGeometry.TILE_HEIGHT) - 1);
-        int lastY = Math.min(scene.height() - 1, (int) Math.floor(bottom / BoardGeometry.TILE_HEIGHT));
-        float minX = left * BoardGeometry.hexScale(), maxX = right * BoardGeometry.hexScale();
-        float minY = -bottom * BoardGeometry.hexScale(), maxY = -top * BoardGeometry.hexScale();
-        for (int cx = firstX; cx <= lastX; cx++) {
-            for (int cy = firstY; cy <= lastY; cy++) {
-                var surface = surfaces.apply(new Coords(cx, cy));
-                faces(surface.top(), x, y, minX, minY, maxX, maxY);
-                faces(surface.slopes(), x, y, minX, minY, maxX, maxY);
-            }
-        }
-    }
-
-    private void faces(List<BoardSurface.Face> faces, int x, int y, float minX, float minY, float maxX, float maxY) {
-        for (var face : faces) {
-            if (!intersects(face, minX, minY, maxX, maxY)) { continue; }
-            vertex(face.a(), x, y);
-            vertex(face.b(), x, y);
-            vertex(face.c(), x, y);
-        }
-    }
-
-    private static boolean intersects(BoardSurface.Face face, float minX, float minY, float maxX, float maxY) {
-        float area = (face.b().x - face.a().x) * (face.c().y - face.a().y)
-              - (face.b().y - face.a().y) * (face.c().x - face.a().x);
-        if (Math.abs(area) < .00001f) { return false; }
-        return Math.max(face.a().x, Math.max(face.b().x, face.c().x)) >= minX
-              && Math.min(face.a().x, Math.min(face.b().x, face.c().x)) <= maxX
-              && Math.max(face.a().y, Math.max(face.b().y, face.c().y)) >= minY
-              && Math.min(face.a().y, Math.min(face.b().y, face.c().y)) <= maxY;
-    }
-
-    private void vertex(Vector3 point, int x, int y) {
-        triangles.add(point.x, point.y, point.z);
-        triangles.add(x, y);
     }
 
     /** Advances the open field's pulse on the board's clock. */

@@ -63,20 +63,6 @@ class BoardPlaneConnectionsTest {
         different.addAll(range(Set.of(high, low), false, Color.YELLOW).fills().stream()
               .filter(fill -> BoardTacticalGeometry.anchorCoords(raised, fill.planeAnchor()).equals(low)).toList());
         assertTrue(connections(raised, different).isEmpty());
-
-        var deployment = new BoardTacticalGraphics();
-        try {
-            BoardTacticalGraphics.drawDeployment(deployment, local -> {
-                for (Coords coords : List.of(high, low)) {
-                    var hex = BoardTacticalGraphics.onHexPlane(local, coords);
-                    hex.setColor(Color.CYAN);
-                    hex.fillHexBorder(0, 7);
-                    hex.dispose();
-                }
-            });
-            assertTrue(connections(raised, deployment.snapshot().fills()).isEmpty(),
-                  "Deployment already draws its own joined perimeter curtains");
-        } finally { deployment.dispose(); }
     }
 
     /** A building's walkable surface joins across its own steps, and nothing hangs from it to the reach on the ground beside it. */

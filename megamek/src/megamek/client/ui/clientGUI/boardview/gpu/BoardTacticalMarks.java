@@ -12,10 +12,14 @@ import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Enumeration;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.IntFunction;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import megamek.MMConstants;
 import megamek.client.ui.clientGUI.GUIPreferences;
@@ -98,8 +102,8 @@ final class BoardTacticalMarks {
             graphics.append(overlays(board));
             altitudeBands(graphics, view);
             heatMap(graphics, view);
-            // Areas lie under the other markings, as on the 2D board.
-            marks(graphics, view, marks.stream().filter(BoardTacticalMarks::isArea)
+            // Ranges and movement lie under the other markings, as on the 2D board.
+            marks(graphics, view, marks.stream().filter(BoardTacticalMarks::isUnderlay)
                   .filter(mark -> flight == Entity.NONE || !(mark instanceof TacticalMark.Envelope)).toList());
             marks(graphics, view, reach);
             BoardTacticalGraphics.draw(graphics, BoardTactical.Playback.HOLD_DURING_PLAYBACK,
@@ -112,11 +116,6 @@ final class BoardTacticalMarks {
                 demolitionHighlights(local, view);
             });
             marks(graphics, view, view.getLosEnds());
-            if (view.showsAllDeployment()) {
-                BoardTacticalGraphics.draw(graphics, BoardTactical.Playback.HIDE_DURING_MOVEMENT,
-                      local -> allDeployment(local, view));
-            }
-            BoardTacticalGraphics.drawDeployment(graphics, local -> deployment(local, view));
             List<BoardTactical.GroundRun> runs = List.of();
             if (board.isGround()) {
                 marks(graphics, view, view.getVtolAttacks());
@@ -134,13 +133,14 @@ final class BoardTacticalMarks {
                       local -> hexes(local, view.getStrafingCoords(), hex -> ring(hex, Color.YELLOW, 3)));
             }
             marks(graphics, view, marks.stream()
-                  .filter(mark -> !isArea(mark) && !(mark instanceof TacticalMark.RouteDot)).toList());
+                  .filter(mark -> !isUnderlay(mark) && !(mark instanceof TacticalMark.Area)
+                        && !(mark instanceof TacticalMark.RouteDot)).toList());
             // The plan draws a flight's owed hexes in place of MegaMek's flight path indicator.
             if (!planner) {
                 marks(graphics, view, view.getPathSteps());
                 marks(graphics, view, view.getFlightPath());
             }
-            BoardTactical captured = graphics.snapshot().withRuns(runs);
+            BoardTactical captured = graphics.snapshot().withAreas(areas(view)).withRuns(runs);
             // Compare on Swing after drawing everything, keeping unchanged snapshots cheap on the render thread.
             if (!captured.equals(previous)) { previous = captured; }
             return previous;
@@ -195,10 +195,39 @@ final class BoardTacticalMarks {
         return runs;
     }
 
-    private static boolean isArea(TacticalMark mark) {
+    private static boolean isUnderlay(TacticalMark mark) {
         return mark instanceof TacticalMark.Envelope || mark instanceof TacticalMark.ControlZone
               || mark instanceof TacticalMark.SensorRange || mark instanceof TacticalMark.FacingModifier
               || mark instanceof TacticalMark.HexText;
+    }
+
+    /** The marked zones: the client's marks and the deployment zones. */
+    private static List<TacticalMark.Area> areas(BoardClientState view) {
+        List<TacticalMark.Area> areas = new ArrayList<>();
+        view.getMarks().stream().filter(TacticalMark.Area.class::isInstance).map(TacticalMark.Area.class::cast)
+              .forEach(areas::add);
+        if (view.showsAllDeployment()) {
+            Board board = view.getBoard();
+            for (Player player : view.deploymentPlayers()) {
+                areas.add(new TacticalMark.Area(hexes(board).filter(coords -> board.isLegalDeployment(coords, player))
+                      .toList(), player.getColour().getColour(), true));
+            }
+        }
+        if (view.getDeployingEntity() != null) {
+            boolean showZone = view.showsDeploymentZone();
+            Map<Color, List<Coords>> zones = new LinkedHashMap<>();
+            hexes(view.getBoard()).forEach(coords -> {
+                List<Color> colors = view.deploymentColors(coords, showZone);
+                if (!colors.isEmpty()) { zones.computeIfAbsent(colors.getLast(), color -> new ArrayList<>()).add(coords); }
+            });
+            zones.forEach((color, zone) -> areas.add(new TacticalMark.Area(zone, color, true)));
+        }
+        return areas;
+    }
+
+    private static Stream<Coords> hexes(Board board) {
+        return IntStream.range(0, board.getWidth()).boxed()
+              .flatMap(x -> IntStream.range(0, board.getHeight()).mapToObj(y -> new Coords(x, y)));
     }
 
     /** The board's bounds in tactical units; markings stop at the map edge. */
@@ -403,42 +432,6 @@ final class BoardTacticalMarks {
                 outline(hex, UIUtil.uiGreen(), 2);
             }
         });
-    }
-
-    /** Every listed player's legal deployment hexes, one nested band per player. */
-    private static void allDeployment(BoardTacticalGraphics graphics, BoardClientState view) {
-        Board board = view.getBoard();
-        List<Player> players = view.deploymentPlayers();
-        int width = view.deploymentBorderWidth();
-        for (int x = 0; x < board.getWidth(); x++) {
-            for (int y = 0; y < board.getHeight(); y++) {
-                Coords coords = new Coords(x, y);
-                List<Player> legal = players.stream().filter(player -> board.isLegalDeployment(coords, player))
-                      .toList();
-                if (legal.isEmpty()) { continue; }
-                hexes(graphics, List.of(coords), hex -> {
-                    for (int count = 0; count < legal.size(); count++) {
-                        ring(hex, legal.get(count).getColour().getColour(), (width + 2) * count, width);
-                    }
-                });
-            }
-        }
-    }
-
-    /** The selected deployer's legal hexes, which BoardDeploymentGeometry turns into its zone. */
-    private static void deployment(BoardTacticalGraphics graphics, BoardClientState view) {
-        if (view.getDeployingEntity() == null) { return; }
-        Board board = view.getBoard();
-        boolean showZone = view.showsDeploymentZone();
-        for (int x = 0; x < board.getWidth(); x++) {
-            for (int y = 0; y < board.getHeight(); y++) {
-                Coords coords = new Coords(x, y);
-                List<Color> colors = view.deploymentColors(coords, showZone);
-                if (!colors.isEmpty()) {
-                    hexes(graphics, List.of(coords), hex -> colors.forEach(color -> ring(hex, color, 1)));
-                }
-            }
-        }
     }
 
     /**

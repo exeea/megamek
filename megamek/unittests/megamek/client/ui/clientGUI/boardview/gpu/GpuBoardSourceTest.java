@@ -984,7 +984,7 @@ class GpuBoardSourceTest {
                 fixture.view.markDeploymentHexesFor(fixture.entity);
                 fixture.source.refresh();
             });
-            assertFalse(fixture.source.takeFrame().scene().tactical().fills().isEmpty(),
+            assertFalse(fixture.source.takeFrame().scene().tactical().areas().isEmpty(),
                   "Legal deployment borders belong to the native tactical geometry");
             SwingUtilities.invokeAndWait(() -> {
                 fixture.view.markDeploymentHexesFor(null);

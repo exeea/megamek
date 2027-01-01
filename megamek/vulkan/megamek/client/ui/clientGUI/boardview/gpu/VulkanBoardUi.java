@@ -41,7 +41,7 @@ final class VulkanBoardUi implements AutoCloseable {
     private final UnitDisplayMode initialMode;
     private VulkanUi batch;
     private VulkanShapes outline, stems, bands;
-    private VulkanCellDrape fields, dashes, grid;
+    private VulkanCellDrape fields, dashes, areas, grid;
     private VulkanTactical mapTerrain;
     private float[] projection;
     private Coords hovered;
@@ -347,7 +347,8 @@ final class VulkanBoardUi implements AutoCloseable {
     private VulkanTactical tactical(VulkanScene.Picking ground) throws IOException {
         if (grid == null) { grid = drape("hex-grid"); }
         if (dashes == null) { dashes = drape("wall-dash"); }
-        return new VulkanTactical(bands().retained(0), ground, dashes, grid);
+        if (areas == null) { areas = drape("area-field"); }
+        return new VulkanTactical(bands().retained(0), ground, dashes, areas, grid);
     }
 
     /** The window owns the pipelines and the skin. Each board gets fresh marks for its own terrain. */
@@ -526,7 +527,8 @@ final class VulkanBoardUi implements AutoCloseable {
     public void close() {
         // Release the shared HUD host even if a dialog fails to dispose.
         try (var text = batch; var hover = outline; var ranges = bands; var ecm = fields; var previews = ghosts;
-              var overlay = sprites; var hud = renderer; var gridLayer = grid; var walls = dashes; reload) {
+              var overlay = sprites; var hud = renderer; var gridLayer = grid; var walls = dashes;
+              var zones = areas; reload) {
             if (battle != null) { battle.close(); }
         }
     }
