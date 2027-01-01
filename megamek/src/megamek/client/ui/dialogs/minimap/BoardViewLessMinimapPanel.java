@@ -71,6 +71,7 @@ import megamek.MMConstants;
 import megamek.client.Client;
 import megamek.client.ui.Messages;
 import megamek.client.ui.clientGUI.GUIPreferences;
+import megamek.client.ui.clientGUI.boardview.gpu.LobbyMapThumbnail;
 import megamek.client.ui.clientGUI.overlay.IFF;
 import megamek.client.ui.clientGUI.overlay.OverlayPainter;
 import megamek.client.ui.clientGUI.overlay.OverlayPanel;
@@ -93,6 +94,7 @@ import megamek.common.game.Game;
 import megamek.common.game.IGame;
 import megamek.common.options.OptionsConstants;
 import megamek.common.units.*;
+import megamek.common.util.ImageUtil;
 import org.apache.commons.text.StringEscapeUtils;
 
 /**
@@ -278,7 +280,6 @@ public class BoardViewLessMinimapPanel extends JPanel implements OverlayPainter,
 
     private BufferedImage boardImage = null;
     private boolean boardNeedsRedraw = true;
-    int size = -1;
 
     @Override
     protected void paintComponent(Graphics g) {
@@ -291,21 +292,21 @@ public class BoardViewLessMinimapPanel extends JPanel implements OverlayPainter,
 
         // 1) Create or re-create the cached board image if needed
         if (boardImage == null
-              || boardNeedsRedraw
-              || size == -1) {
+              || boardNeedsRedraw) {
             if (game.getBoard().getHeight() == 0 || game.getBoard().getWidth() == 0) {
                 return;
             }
             boardNeedsRedraw = false;
 
-            boardImage = MinimapPanel.getMinimapImageMaxZoom(board);
-            size = Math.min(
-                  boardImage.getHeight() / game.getBoard().getHeight(),
-                  boardImage.getWidth() / game.getBoard().getWidth());
+            // Stretched to the hex grid of projectToView, whose hexes are a little flatter than regular ones
+            int imageWidth = board.getWidth() * (HEX_SIDE[zoom] + HEX_SIDE_BY_SIN30[zoom]) + HEX_SIDE_BY_SIN30[zoom];
+            int imageHeight = (2 * board.getHeight() + 1) * HEX_SIDE_BY_COS30[zoom];
+            boardImage = ImageUtil.getScaledImage(LobbyMapThumbnail.terrain(board, imageWidth, imageHeight),
+                  imageWidth, imageHeight);
         }
 
         // 2) Draw the pre-rendered board image
-        g.drawImage(boardImage, xOffset, yOffset, null);
+        g.drawImage(boardImage, xOffset + leftMargin, yOffset + topMargin, null);
 
         for (int j = 0; j < board.getWidth(); j++) {
             for (int k = 0; k < board.getHeight(); k++) {

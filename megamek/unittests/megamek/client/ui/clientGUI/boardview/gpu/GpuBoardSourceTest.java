@@ -50,7 +50,6 @@ import megamek.common.icons.Camouflage;
 import megamek.common.interfaces.IEntityRemovalConditions;
 import megamek.common.loaders.MekFileParser;
 import megamek.common.options.OptionsConstants;
-import megamek.common.preference.PreferenceManager;
 import megamek.common.units.Aero;
 import megamek.common.units.BuildingEntity;
 import megamek.common.units.ConvInfantry;
@@ -431,12 +430,9 @@ class GpuBoardSourceTest {
     private static final String HARDENED_KIT = "buildings/standard/building-hard";
 
     @Test
-    void aBuildingsKitIgnoresTheTwoDTilesetAndItsHeightLabelIsRaised() throws Exception {
-        var preferences = PreferenceManager.getClientPreferences();
-        String originalTileset = preferences.getMapTileset();
+    void aBuildingsKitFollowsItsWeightAndItsHeightLabelIsRaised() throws Exception {
         try (GpuBoardFixture fixture = GpuBoardFixture.create()) {
             SwingUtilities.invokeAndWait(() -> {
-                preferences.setMapTileset("legacy2D.tileset");
                 Coords coords = new Coords(2, 2);
                 Hex hex = new Hex(0);
                 hex.addTerrain(new Terrain(Terrains.BUILDING, 4, true, 0));
@@ -449,8 +445,6 @@ class GpuBoardSourceTest {
                 assertEquals(HARDENED_KIT, tile.features().getFirst().asset());
                 assertTrue(tile.text().stream().anyMatch(label -> label.elevation() == 3));
             });
-        } finally {
-            SwingUtilities.invokeAndWait(() -> preferences.setMapTileset(originalTileset));
         }
     }
 

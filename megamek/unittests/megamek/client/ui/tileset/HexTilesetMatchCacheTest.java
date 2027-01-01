@@ -14,7 +14,6 @@ import javax.imageio.ImageIO;
 
 import megamek.common.Hex;
 import megamek.common.board.Coords;
-import megamek.common.game.Game;
 import megamek.common.units.Terrain;
 import megamek.common.units.Terrains;
 import org.junit.jupiter.api.Test;
@@ -36,7 +35,7 @@ class HexTilesetMatchCacheTest {
               base * "" "desert" "desert.png"
               base * "" "" "a.png;b.png;c.png"
               """);
-        HexTileset result = new HexTileset(new Game(), directory.toFile());
+        HexTileset result = new HexTileset(directory.toFile());
         result.loadFromFile("test.tileset");
         return result;
     }

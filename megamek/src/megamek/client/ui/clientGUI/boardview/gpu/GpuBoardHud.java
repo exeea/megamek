@@ -26,6 +26,9 @@ interface GpuBoardHud {
     /** The kit its widgets and dialogs (UiMessageDialog) are made with. */
     UiKit uiKit();
 
+    /** Draws the small boards its dialogs show; null for a HUD without such a dialog. */
+    default GpuEditorPreviews previews() { return null; }
+
     default void reportMissing(Collection<String> assets) {
         if (assets.isEmpty()) { return; }
         UiMessageDialog.show(uiKit(), stage(), UiKit.text("GpuBoard.missingAssets.title"),

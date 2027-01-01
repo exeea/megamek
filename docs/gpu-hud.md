@@ -1144,7 +1144,7 @@ the size), merged into the same font. Icons are Material Symbols Rounded glyphs 
 
 ## 9. Swing in GPU mode
 
-The board editor's Open, Save, Save As and Save As Image use `UiFileDialog` in the window's HUD stage. The Open
+The board editor's Open, Save and Save As use `UiFileDialog` in the window's HUD stage. The Open
 flow's unsaved-change, save-validation, overwrite and error prompts also remain in that stage. `GpuEditorFiles`
 owns that interaction on the EDT and publishes an immutable prompt; replies are accepted only for that prompt
 and board. `BoardEditorSession` still loads/saves boards and updates Recent Boards. Other Swing workflows below

@@ -581,8 +581,7 @@ final class LobbyNativeDialogs {
     }
 
     /** A hex's building or fuel tank over whatever shows. */
-    UiDialog building(BuildingEditForm form, LobbyPromptViews.Edt edt, LobbyGameMasterViews.BuildingPicture picture,
-          Runnable closed) {
+    UiDialog building(BuildingEditForm form, LobbyPromptViews.Edt edt, GpuEditorPreviews renderer, Runnable closed) {
         Runnable[] dispose = new Runnable[1];
         UiDialog dialog = begin(form.title(), "dialog.md", true, () -> {
             if (dispose[0] != null) {
@@ -591,7 +590,7 @@ final class LobbyNativeDialogs {
             closed.run();
         });
         dispose[0] = LobbyGameMasterViews.building(kit, dialog, form, edt, (title, text, ignored) -> message(title,
-              text), picture, () -> closeDialog(dialog));
+              text), renderer, () -> closeDialog(dialog));
         show(dialog);
         return dialog;
     }

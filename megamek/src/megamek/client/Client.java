@@ -168,20 +168,15 @@ public class Client extends AbstractClient {
     }
 
     /**
-     * The tile set, built on first use rather than with the client.
-     *
-     * <p>Building one parses the whole hex tile set into thousands of template hexes and their terrain, which a
-     * client that never draws anything has no use for. Every client used to pay that at construction: headless runners,
-     * and every bot, since {@code BotClient} is a {@code Client} too. A batch playing many games in one process paid it
-     * once per client per game and kept the result alive, which is tens of megabytes a game retained for images nobody
-     * would ever ask for.</p>
+     * The unit images, built on first use rather than with the client: one that never draws anything has no use for
+     * them, such as a headless runner and every bot, since {@code BotClient} is a {@code Client} too.
      *
      * @return the tile set manager, or {@code null} if it cannot be built
      */
     private @Nullable TilesetManager tilesetManager() {
         if ((tilesetManager == null) && !tilesetLoadFailed) {
             try {
-                tilesetManager = new TilesetManager(game);
+                tilesetManager = new TilesetManager();
             } catch (IOException exception) {
                 // Remember the failure. Building this used to be attempted once, in the constructor; retrying on
                 // every call would repeat expensive work and flood the log wherever the tile set is missing or

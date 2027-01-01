@@ -35,7 +35,6 @@
 
 package megamek.common;
 
-import java.awt.Image;
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.Objects;
@@ -44,8 +43,6 @@ import jakarta.annotation.Nullable;
 import megamek.client.ui.clientGUI.GUIPreferences;
 import megamek.common.board.Coords;
 import megamek.common.enums.GamePhase;
-import megamek.common.util.ImageUtil;
-import megamek.common.util.fileUtils.MegaMekFile;
 
 /**
  * @author dirk
@@ -56,7 +53,7 @@ public class SpecialHexDisplay implements Serializable {
     public static final int LARGE_EXPLOSION_IMAGE_RADIUS = 4;
 
     public enum Type {
-        ARTILLERY_AUTO_HIT(new MegaMekFile(Configuration.hexesDir(), "artyauto.gif")) {
+        ARTILLERY_AUTO_HIT {
             @Override
             public boolean drawBefore() {
                 return false;
@@ -67,7 +64,7 @@ public class SpecialHexDisplay implements Serializable {
                 return true;
             }
         },
-        ARTILLERY_ADJUSTED(new MegaMekFile(Configuration.hexesDir(), "artyadj.gif")) {
+        ARTILLERY_ADJUSTED {
             @Override
             public boolean drawBefore() {
                 return false;
@@ -78,127 +75,76 @@ public class SpecialHexDisplay implements Serializable {
                 return true;
             }
         },
-        ARTILLERY_INCOMING(new MegaMekFile(Configuration.hexesDir(), "artyinc.gif")),
-        ARTILLERY_TARGET(new MegaMekFile(Configuration.hexesDir(), "artytarget.gif")) {
+        ARTILLERY_INCOMING,
+        ARTILLERY_TARGET {
             @Override
             public boolean drawBefore() {
                 return false;
             }
         },
-        ARTILLERY_HIT(new MegaMekFile(Configuration.hexesDir(), "artyhit.gif")) {
+        ARTILLERY_HIT {
             @Override
             public boolean drawBefore() {
                 return false;
             }
         },
-        ARTILLERY_DRIFT(new MegaMekFile(Configuration.hexesDir(), "artydrift.gif")) {
+        ARTILLERY_DRIFT {
             @Override
             public boolean drawBefore() {
                 return false;
             }
         },
-        ARTILLERY_MISS(new MegaMekFile(Configuration.hexesDir(), "artymiss.gif")) {
+        ARTILLERY_MISS {
             @Override
             public boolean drawBefore() {
                 return false;
             }
         },
-        BOMB_HIT(new MegaMekFile(Configuration.hexesDir(), "bombhit.gif")) {
+        BOMB_HIT {
             @Override
             public boolean drawBefore() {
                 return false;
             }
         },
-        BOMB_DRIFT(new MegaMekFile(Configuration.hexesDir(), "bombdrift.gif")) {
+        BOMB_DRIFT {
             @Override
             public boolean drawBefore() {
                 return false;
             }
         },
-        BOMB_MISS(new MegaMekFile(Configuration.hexesDir(), "bombmiss.gif")) {
+        BOMB_MISS {
             @Override
             public boolean drawBefore() {
                 return false;
             }
         },
-        PLAYER_NOTE(new MegaMekFile(Configuration.hexesDir(), "note.png")) {
+        PLAYER_NOTE {
             @Override
             public boolean drawAfter() {
                 return true;
             }
         },
-        NUKE_INCOMING(new MegaMekFile(Configuration.hexesDir(), "nukeinc.gif")),
-        NUKE_HIT(new MegaMekFile(Configuration.nukeHexesDir(), "hit")) {
+        NUKE_INCOMING,
+        NUKE_HIT {
             @Override
             public boolean drawBefore() {
                 return false;
-            }
-
-            @Override
-            public boolean useFolderStructure() {
-                return true;
             }
         },
-        ORBITAL_BOMBARDMENT_INCOMING(new MegaMekFile(Configuration.hexesDir(), "artyinc.gif")),
-        ORBITAL_BOMBARDMENT(new MegaMekFile(Configuration.orbitalBombardmentHexesDir(), "hit")) {
+        ORBITAL_BOMBARDMENT_INCOMING,
+        ORBITAL_BOMBARDMENT {
             @Override
             public boolean drawBefore() {
                 return false;
-            }
-
-            @Override
-            public boolean useFolderStructure() {
-                return true;
             }
         },
         /** A blast went off here ({@link #blast}): what the dust it raised is drawn from, never an icon. */
-        BLAST(null) {
+        BLAST {
             @Override
             public boolean drawBefore() {
                 return false;
             }
         };
-
-        private transient Image defaultImage;
-        private final MegaMekFile defaultImagePath;
-
-        Type(MegaMekFile iconPath) {
-            defaultImagePath = iconPath;
-        }
-
-        public void init() {
-            if (defaultImagePath == null) {
-                return;
-            }
-            defaultImage = ImageUtil.loadImageFromFile(defaultImagePath);
-        }
-
-        public boolean useFolderStructure() {
-            return false;
-        }
-
-        public Image getDefaultImage() {
-            return defaultImage;
-        }
-
-        /**
-         * Get the image for this type of special hex display.
-         *
-         * @param imageName The name of the image to get
-         *
-         * @return The image
-         */
-        public Image getImage(String imageName) {
-            if (useFolderStructure()) {
-                return ImageUtil.loadImageFromFile(new MegaMekFile(defaultImagePath.getFile(), imageName));
-            }
-            return defaultImage;
-        }
-
-        @Deprecated(since = "0.51.0", forRemoval = true)
-        public void setDefaultImage(Image defaultImage) {
-            this.defaultImage = defaultImage;
-        }
 
         public boolean drawBefore() {
             return true;
@@ -246,7 +192,6 @@ public class SpecialHexDisplay implements Serializable {
     private Type type;
     private int round;
     private Player owner;
-    private String imageSignature;
 
     /**
      * For an artillery miss marker, the hex the round actually drifted to (this marker sits on the targeted hex). The
@@ -275,15 +220,6 @@ public class SpecialHexDisplay implements Serializable {
         this.round = round;
         this.owner = owner;
         this.obscured = obscured;
-    }
-
-    public SpecialHexDisplay(Type type, int round, Player owner, String info, int obscured, String imageSignature) {
-        this.type = type;
-        this.info = info;
-        this.round = round;
-        this.owner = owner;
-        this.obscured = obscured;
-        this.imageSignature = imageSignature;
     }
 
     /**
@@ -392,13 +328,6 @@ public class SpecialHexDisplay implements Serializable {
 
     public Type getType() {
         return type;
-    }
-
-    public Image getDefaultImage() {
-        if (type.useFolderStructure()) {
-            return type.getImage(imageSignature);
-        }
-        return type.getDefaultImage();
     }
 
     public void setType(Type type) {

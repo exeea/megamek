@@ -165,8 +165,6 @@ public final class BoardEditorSession {
         RESIZE,
         /** Sets the inspected hex's deployment zone IDs (value "1, 3", each 1 to 31); none removes its deployment zone. */
         ZONES,
-        /** Saves the board as a PNG image of its 2D tileset art, as the old editor's Save As Image did. */
-        SAVE_IMAGE,
         /** Opens the document's saved file in the system's program for it (the old Open Board Source File). */
         SOURCE_FILE,
         /**
@@ -1242,7 +1240,6 @@ public final class BoardEditorSession {
                     }
                 }
                 case SAVE, SAVE_AS -> chooseSave(owner, command.action() == Action.SAVE_AS);
-                case SAVE_IMAGE -> chooseSaveImage(owner);
                 case SOURCE_FILE -> openSourceFile();
                 case REMOVE_COPIES -> removeCopies();
                 case NEW -> {
@@ -1360,39 +1357,6 @@ public final class BoardEditorSession {
         javax.swing.JScrollPane scroll = new javax.swing.JScrollPane(text);
         scroll.setPreferredSize(new java.awt.Dimension(560, 320));
         JOptionPane.showMessageDialog(owner, scroll, Messages.getString("BoardEditor.invalidBoard.title"), JOptionPane.WARNING_MESSAGE);
-    }
-
-    /**
-     * The old editor's Save As Image: a PNG file chosen next to the board, then {@link #saveImage}. Cancel saves nothing.
-     */
-    private void chooseSaveImage(Window owner) throws IOException {
-        Path near = path != null ? path : suggested;
-        JFileChooser chooser = new JFileChooser(near == null ? new java.io.File(".") : near.toFile().getParentFile());
-        chooser.setDialogTitle(Messages.getString("BoardEditor.saveAsImage"));
-        chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("PNG (*.png)", "png"));
-        if (near != null) { chooser.setSelectedFile(new java.io.File(BoardFile.withoutExtension(near.getFileName().toString()) + ".png")); }
-        if (chooser.showSaveDialog(owner) != JFileChooser.APPROVE_OPTION) { return; }
-        Path target = chooser.getSelectedFile().toPath();
-        if (!target.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".png")) {
-            target = target.resolveSibling(target.getFileName() + ".png");
-        }
-        saveImage(target);
-    }
-
-    /**
-     * Writes the board as the old editor's Save As Image did: {@link BoardArtwork#printable}, the 2D tileset art of every
-     * hex with its labels, one 84 Ã— 72 tile per hex. Placed objects and decals are 3D art and do not show.
-     */
-    public void saveImage(Path file) throws IOException {
-        finishStroke();
-        megamek.client.ui.tileset.TilesetManager tileset = new megamek.client.ui.tileset.TilesetManager(game);
-        try {
-            tileset.loadNeededImages(game);
-            if (!javax.imageio.ImageIO.write(BoardArtwork.printable(board(), tileset, coords -> null), "png", file.toFile())) {
-                throw new IOException("No PNG writer");
-            }
-        } finally { tileset.close(); }
-        message = Messages.getString("BoardEditor.imageSaved", file.getFileName());
     }
 
     /** The old editor's Open Board Source File: the saved file in the program the system opens it with. */

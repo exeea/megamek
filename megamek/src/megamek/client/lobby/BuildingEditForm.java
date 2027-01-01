@@ -3,14 +3,15 @@ package megamek.client.lobby;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.annotation.Nullable;
 import megamek.client.ui.Messages;
 import megamek.client.ui.dialogs.GameMasterEditMemory;
 import megamek.common.Hex;
-import megamek.common.board.BoardSceneryLayouts;
 import megamek.common.board.BuildingEditSpec;
 import megamek.common.board.Coords;
+import megamek.common.board.HexAppearance;
 import megamek.common.enums.BasementType;
 import megamek.common.enums.BuildingType;
 import megamek.common.equipment.FuelTank;
@@ -46,12 +47,10 @@ public final class BuildingEditForm {
                                                  "BuildingEditDialog.class.fortress",
                                                  "BuildingEditDialog.class.gunEmplacement" };
 
-    /** How the card reaches the server and the tileset. */
+    /** How the card reaches the server. */
+    @FunctionalInterface
     public interface Host {
         void sendBuildingEdit(BuildingEditSpec spec);
-
-        /** @return the fluff levels the tileset defines for a hex holding {@code building}, ascending */
-        List<Integer> fluffLevels(Hex building);
     }
 
     private final Coords coords;
@@ -60,7 +59,6 @@ public final class BuildingEditForm {
     private final @Nullable Hex hex;
     private final Host host;
     private final List<BuildingType> types = new ArrayList<>();
-    private final List<Integer> fluffLevels = new ArrayList<>();
     private boolean fuelTank;
     private BuildingType type;
     private int buildingClass;
@@ -69,7 +67,6 @@ public final class BuildingEditForm {
     private int constructionFactorMax = MAX_CONSTRUCTION_FACTOR;
     private int armor;
     private int height = 1;
-    private int fluffImage;
     private int magnitude = DEFAULT_MAGNITUDE;
 
     /**
@@ -77,7 +74,7 @@ public final class BuildingEditForm {
      * @param boardId  the board it is on
      * @param existing the building standing in the hex, or null for none
      * @param hex      the hex as the board holds it, or null when it has none
-     * @param host     how edits are sent and fluff images found
+     * @param host     how edits are sent
      */
     public BuildingEditForm(Coords coords, int boardId, @Nullable IBuilding existing, @Nullable Hex hex, Host host) {
         this.coords = coords;
@@ -105,7 +102,6 @@ public final class BuildingEditForm {
             magnitude(tank.getMagnitude());
             constructionFactor(existing.getCurrentCF(coords));
             height(existing.getHeight(coords));
-            refreshFluffLevels();
             return;
         }
         type(existing.getBuildingType());
@@ -120,10 +116,6 @@ public final class BuildingEditForm {
             if (CLASSES[index] == existing.getBldgClass()) {
                 buildingClass = index;
             }
-        }
-        refreshFluffLevels();
-        if (hex != null) {
-            fluffImage(BoardSceneryLayouts.buildingArt(hex));
         }
     }
 
@@ -161,7 +153,6 @@ public final class BuildingEditForm {
         type = value;
         refreshBand(value.getDefaultCF());
         constructionFactor(value.getDefaultCF());
-        refreshFluffLevels();
     }
 
     /**
@@ -195,7 +186,6 @@ public final class BuildingEditForm {
 
     public void buildingClass(int index) {
         buildingClass = Math.max(0, Math.min(CLASSES.length - 1, index));
-        refreshFluffLevels();
     }
 
     public BasementType basement() {
@@ -204,7 +194,6 @@ public final class BuildingEditForm {
 
     public void basement(BasementType value) {
         basement = value;
-        refreshFluffLevels();
     }
 
     public int constructionFactor() {
@@ -225,7 +214,6 @@ public final class BuildingEditForm {
 
     public void armor(int value) {
         armor = Math.max(0, Math.min(MAX_ARMOR, value));
-        refreshFluffLevels();
     }
 
     public int height() {
@@ -234,7 +222,6 @@ public final class BuildingEditForm {
 
     public void height(int value) {
         height = Math.max(1, Math.min(MAX_HEIGHT, value));
-        refreshFluffLevels();
     }
 
     public int magnitude() {
@@ -255,47 +242,20 @@ public final class BuildingEditForm {
               magnitude - (rings - 1) * MAGNITUDE_DEGRADATION);
     }
 
-    /** @return the fluff images offered: zero for the type's ordinary artwork, then those the tileset defines */
-    public List<Integer> fluffLevels() {
-        return List.copyOf(fluffLevels);
-    }
-
-    /** @return the fluff image chosen, zero for the ordinary artwork */
-    public int fluffImage() {
-        return fluffImage;
-    }
-
-    /** Chooses a fluff image; one the building has no art for falls back to the ordinary artwork. */
-    public void fluffImage(int level) {
-        fluffImage = fluffLevels.contains(level) ? level : 0;
-    }
-
-    /** @return a fluff level's name */
-    public static String fluffName(int level) {
-        return level == 0 ? Messages.getString("BuildingEditDialog.fluffImage.default")
-              : Messages.getString("BuildingEditDialog.fluffImage.numbered", level);
-    }
-
-    /** Works out again which images exist: the tileset ties them to the whole building, not only its type. */
-    private void refreshFluffLevels() {
-        fluffLevels.clear();
-        fluffLevels.add(0);
-        for (int level : host.fluffLevels(buildingAsHex(0))) {
-            if (!fluffLevels.contains(level)) {
-                fluffLevels.add(level);
+    /**
+     * The described building alone in its hex, as the board will hold it, for the card's picture: a building that only
+     * changes its condition keeps its design, one that is raised anew starts without ({@code BuildingEditHandler}).
+     */
+    public Hex buildingAsHex() {
+        Hex building = new Hex();
+        if (hex != null) {
+            building.setTheme(hex.getTheme());
+            HexAppearance design = hex.getAppearance().get("building");
+            if (design != null && existing != null && existing.getBuildingType() == type
+                  && existing.getBldgClass() == CLASSES[buildingClass]) {
+                building.setAppearance(Map.of("building", design));
             }
         }
-        fluffImage(fluffImage);
-    }
-
-    /**
-     * The described building written into a hex the way the board holds one, for the tileset, which answers questions
-     * about hexes: the preview and the list of images both ask with it.
-     *
-     * @param fluff the fluff image to include, or zero for none
-     */
-    public Hex buildingAsHex(int fluff) {
-        Hex building = new Hex();
         building.addTerrain(new Terrain(Terrains.BUILDING, type.getTypeValue()));
         building.addTerrain(new Terrain(Terrains.BLDG_ELEV, height));
         building.addTerrain(new Terrain(Terrains.BLDG_CF, constructionFactor));
@@ -304,9 +264,6 @@ public final class BuildingEditForm {
             building.addTerrain(new Terrain(Terrains.BLDG_ARMOR, armor));
         }
         building.addTerrain(new Terrain(Terrains.BLDG_BASEMENT_TYPE, basement.ordinal()));
-        if (fluff > 0) {
-            building.addTerrain(new Terrain(Terrains.BLDG_FLUFF, fluff));
-        }
         return building;
     }
 
@@ -370,7 +327,6 @@ public final class BuildingEditForm {
         spec.setConstructionFactor(constructionFactor);
         spec.setArmor(armor);
         spec.setHeight(height);
-        spec.setFluffImage(fluffImage);
         spec.setFuelTank(fuelTank);
         spec.setMagnitude(magnitude);
         return spec;

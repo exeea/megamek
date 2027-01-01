@@ -102,8 +102,8 @@ board terrain values, the old .board file format and the tileset file format.
     the exits that are specified for the fluff, determine the image that
     appears.  The full list of fluff images, and the level and exits needed
     to display them, can be seen in the file,
-    "data/images/hexes/atmospheric.tileset".  The board editor converts this
-    scenery into 3D objects and decals, which it places directly instead.
+    "data/models/board/classic/tileset/classic.tileset".  The board editor
+    converts this scenery into 3D objects and decals, which it places directly instead.
 
     The terrain feature types and their expected values:
 
@@ -235,11 +235,9 @@ document that also holds the 3D objects and appearance of each hex.
 
     Each hex can have multiple annotations.
 
-The graphics for maps are stored in tileset files.  These are located in the
-data/images/hexes directory.  The default tileset is called "atmospheric.tileset".
-Image files should be located in a subdirectory off of the data/images/hexes directory.
-The tileset used by the game can be changed in the MegaMek.cfg file, in the
-game base directory.
+The images of the 3D board's Classic graphics are chosen by a tileset file,
+data/models/board/classic/tileset/classic.tileset.  Its image files are located
+in the subdirectories of data/models/board/classic.
 
   Tileset File Format
     The tileset file format is similar to the board file format.  The two
@@ -265,7 +263,7 @@ game base directory.
     graphic can be used for any elevation.
 
     The image file should be the path and name of the image, with the path
-    originating in the data/hexes directory.  Thus, if you wanted to load
+    originating in the data/models/board/classic directory.  Thus, if you wanted to load
     "rubble.gif" out of the "myhexes" subdirectory, put "myhexes/rubble.gif".
 
   Matching Tileset Graphics With Actual Hexes

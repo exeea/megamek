@@ -93,7 +93,6 @@ import megamek.common.game.Game;
 import megamek.common.moves.MovePath;
 import megamek.common.moves.MoveStep;
 import megamek.common.options.OptionsConstants;
-import megamek.common.preference.ClientPreferences;
 import megamek.common.preference.IPreferenceChangeListener;
 import megamek.common.preference.PreferenceChangeEvent;
 import megamek.common.preference.PreferenceManager;
@@ -200,7 +199,7 @@ public final class BoardClientState implements BoardGlyphContext, AutoCloseable 
         fieldOfView = new FovHighlightingAndDarkening(this);
         initPolys();
         try {
-            tileManager = ownsTileset ? new TilesetManager(game) : tileset;
+            tileManager = ownsTileset ? new TilesetManager() : tileset;
         } catch (IOException | RuntimeException failure) {
             fieldOfView.die();
             throw failure;
@@ -210,21 +209,6 @@ public final class BoardClientState implements BoardGlyphContext, AutoCloseable 
             keyRegistrations.add(controller.registerCommandAction(KeyCommandBind.CENTER_ON_SELECTED,
                   this::shouldReceiveKeyCommands, this::centerOnSelected));
         }
-        SpecialHexDisplay.Type.ARTILLERY_MISS.init();
-        SpecialHexDisplay.Type.ARTILLERY_HIT.init();
-        SpecialHexDisplay.Type.ARTILLERY_DRIFT.init();
-        SpecialHexDisplay.Type.ARTILLERY_INCOMING.init();
-        SpecialHexDisplay.Type.ARTILLERY_TARGET.init();
-        SpecialHexDisplay.Type.ARTILLERY_ADJUSTED.init();
-        SpecialHexDisplay.Type.ARTILLERY_AUTO_HIT.init();
-        SpecialHexDisplay.Type.BOMB_MISS.init();
-        SpecialHexDisplay.Type.BOMB_HIT.init();
-        SpecialHexDisplay.Type.BOMB_DRIFT.init();
-        SpecialHexDisplay.Type.PLAYER_NOTE.init();
-        SpecialHexDisplay.Type.ORBITAL_BOMBARDMENT.init();
-        SpecialHexDisplay.Type.ORBITAL_BOMBARDMENT_INCOMING.init();
-        SpecialHexDisplay.Type.NUKE_HIT.init();
-        SpecialHexDisplay.Type.NUKE_INCOMING.init();
         game.addGameListener(gameListener);
         GUIP.addPreferenceChangeListener(preferenceListener);
         PreferenceManager.getClientPreferences().addPreferenceChangeListener(preferenceListener);
@@ -2042,7 +2026,6 @@ public final class BoardClientState implements BoardGlyphContext, AutoCloseable 
         onClientThread(() -> {
             switch (event.getName()) {
                 case GUIPreferences.SHOW_DEPLOY_ZONES_ARTY_AUTO -> showAllDeployment = (boolean) event.getNewValue();
-                case ClientPreferences.MAP_TILESET -> clearArtwork();
                 case GUIPreferences.BOARD_ECM_TRANSPARENCY -> updateEcmList();
                 case GUIPreferences.USE_CAMO_OVERLAY -> tileManager.reloadUnitIcons();
                 case GUIPreferences.INCLINES -> getBoard().initializeAllAutomaticTerrain();

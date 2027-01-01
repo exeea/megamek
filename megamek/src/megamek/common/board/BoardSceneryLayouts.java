@@ -391,7 +391,7 @@ public final class BoardSceneryLayouts {
         for (Coords coords : hexes) {
             Hex hex = board.getHex(coords);
             if (tokens(hex).isEmpty()) { continue; }
-            var appearance = designed(hex.getAppearance(), designs(hex, layers(hex)));
+            var appearance = designed(hex.getAppearance(), designs(hex));
             if (appearance.equals(hex.getAppearance())) { continue; }
             Hex next = replacement(hex);
             next.setAppearance(appearance);
@@ -1547,13 +1547,11 @@ public final class BoardSceneryLayouts {
      */
     public static Map<Integer, Taken> takenTokens(Hex hex) {
         if (tokens(hex).isEmpty()) { return Map.of(); }
-        List<TilesetScenery.Layer> layers = layers(hex);
-        return taken(hex, layers, designs(hex, layers));
+        return taken(hex, layers(hex));
     }
 
-    /** {@link #takenTokens}, from the hex's {@link #layers} and {@link #designs}. */
-    private static Map<Integer, Taken> taken(Hex hex, List<TilesetScenery.Layer> layers,
-          Map<Integer, Map<String, HexAppearance>> designs) {
+    /** {@link #takenTokens}, from the hex's {@link #layers}. */
+    private static Map<Integer, Taken> taken(Hex hex, List<TilesetScenery.Layer> layers) {
         Map<Integer, Taken> result = new TreeMap<>();
         for (var layer : layers) {
             if (layer.kind() == TilesetScenery.Kind.SKIPPED && layer.terrains().contains(Terrains.BUILDING)
@@ -1566,7 +1564,7 @@ public final class BoardSceneryLayouts {
                 result.put(Terrains.ROAD_FLUFF, Taken.OBJECTS);
             }
         }
-        designs.keySet().forEach(token -> result.putIfAbsent(token, Taken.DESIGN));
+        designs(hex).keySet().forEach(token -> result.putIfAbsent(token, Taken.DESIGN));
         for (int token : tokens(hex)) {
             List<TilesetScenery.Layer> drawn = layers.stream().filter(layer -> layer.terrains().contains(token)).toList();
             if (token == Terrains.BLDG_FLUFF || !drawn.isEmpty() && drawn.stream().allMatch(TilesetScenery.Layer::blank)) {
@@ -1580,8 +1578,7 @@ public final class BoardSceneryLayouts {
 
     /**
      * Whether {@code layer} is flat art without a 3D version: painted ({@link TilesetScenery.Kind#PAINT}), not the
-     * transparent wildcard, and no legacy decal the conversion takes. No model, road, structure or quay wall stands
-     * for it.
+     * transparent wildcard, and no legacy decal the conversion takes. No model, road or structure stands for it.
      */
     private static boolean untranslated(TilesetScenery.Layer layer) {
         return layer.kind() == TilesetScenery.Kind.PAINT && !layer.taken() && !layer.blank();
@@ -1607,7 +1604,7 @@ public final class BoardSceneryLayouts {
                 Hex hex = board.getHex(coords);
                 if (tokens(hex).isEmpty()) { continue; }
                 List<TilesetScenery.Layer> layers = layers(hex);
-                taken(hex, layers, designs(hex, layers)).forEach((token, taken) -> {
+                taken(hex, layers).forEach((token, taken) -> {
                     if (taken != Taken.UNTRANSLATED) { return; }
                     List<String> art = layers.stream()
                           .filter(layer -> layer.terrains().contains(token) && untranslated(layer))
@@ -1622,23 +1619,14 @@ public final class BoardSceneryLayouts {
     /**
      * The hex designs that draw what the hex's legacy art tokens draw, by token and design owner: the blueprint variant
      * whose selector is the token ({@link BoardEditorBlueprint#reproducing}: transitions, kerbs and road pieces,
-     * orchards, container yards with their rotation and rough). Quay art maps to its quay design (a ground design), which
-     * only the 2D board of a {@code .board2} draws: the 3D views derive the fitted quay wall. A token absent from the
-     * result has no design. {@code layers} are the hex's ({@link #layers}).
+     * orchards, container yards with their rotation and rough). A token absent from the result has no design.
      */
-    private static Map<Integer, Map<String, HexAppearance>> designs(Hex hex, List<TilesetScenery.Layer> layers) {
+    private static Map<Integer, Map<String, HexAppearance>> designs(Hex hex) {
         var blueprint = BoardEditorBlueprint.get();
         Map<Integer, Map<String, HexAppearance>> result = new LinkedHashMap<>();
         for (int token : tokens(hex)) {
-            Map<String, HexAppearance> owners = new LinkedHashMap<>();
-            boolean quay = false;
-            for (var layer : layers) {
-                if (token != Terrains.FLUFF || !layer.terrains().contains(Terrains.FLUFF)) { continue; }
-                quay |= layer.kind() == TilesetScenery.Kind.QUAY;
-            }
             HexAppearance design = blueprint.reproducing(hex, hex.getTerrain(token));
-            if (design != null) { owners.putIfAbsent(blueprint.variant(design.variant()).owner(), design); }
-            if (quay || !owners.isEmpty()) { result.put(token, owners); }
+            if (design != null) { result.put(token, Map.of(blueprint.variant(design.variant()).owner(), design)); }
         }
         return result;
     }
@@ -1656,8 +1644,7 @@ public final class BoardSceneryLayouts {
      */
     public static Hex withoutTakenTokens(Hex hex) {
         if (tokens(hex).isEmpty()) { return hex; }
-        List<TilesetScenery.Layer> layers = layers(hex);
-        var taken = taken(hex, layers, designs(hex, layers));
+        var taken = taken(hex, layers(hex));
         if (taken.isEmpty()) { return hex; }
         Hex result = hex.duplicate();
         taken.keySet().forEach(result::removeTerrain);
@@ -1669,12 +1656,12 @@ public final class BoardSceneryLayouts {
      * {@code hex}, which the edit changed from {@code before}, loses the design each token stood for that the edit
      * removed or changed (unless another design was chosen since), and gets the design each of its tokens stands for
      * where its owner has none, as the conversion gives it ({@link #designs}, {@link #designed}). The tokens stay, for the
-     * game's 2D board; the 3D board draws the designs. Building art has its own helper ({@link #setBuildingArt}).
+     * game's 2D board; the 3D board draws the designs.
      */
     public static void designTypedTokens(Hex before, Hex hex) {
         if (tokens(before).isEmpty() && tokens(hex).isEmpty()) { return; }
         Map<String, HexAppearance> appearance = new HashMap<>(hex.getAppearance());
-        designs(before, layers(before)).forEach((token, owners) -> {
+        designs(before).forEach((token, owners) -> {
             if (String.valueOf(before.getTerrain(token)).equals(String.valueOf(hex.getTerrain(token)))) { return; }
             owners.forEach((owner, design) -> {
                 HexAppearance current = appearance.get(owner);
@@ -1687,30 +1674,7 @@ public final class BoardSceneryLayouts {
                 if (retained == null) { appearance.remove(owner); } else { appearance.put(owner, retained); }
             });
         });
-        hex.setAppearance(designed(appearance, designs(hex, layers(hex))));
-    }
-
-    /**
-     * The building's legacy art level (its {@code bldg_fluff} value, 0 for its ordinary artwork): the token a game of a
-     * loaded {@code .board} keeps for its 2D sprites. Modern buildings use their weight/class kit.
-     */
-    public static int buildingArt(Hex hex) {
-        return hex.containsTerrain(Terrains.BLDG_FLUFF) ? Math.max(0, hex.terrainLevel(Terrains.BLDG_FLUFF)) : 0;
-    }
-
-    /**
-     * Sets the building's legacy art level ({@link #buildingArt}) on {@code hex}, which holds its building: the token,
-     * which a game's 2D board draws. It creates no modern design; level 0 removes the token.
-     */
-    public static void setBuildingArt(Hex hex, int level) {
-        hex.removeTerrain(Terrains.BLDG_FLUFF);
-        Map<String, HexAppearance> appearance = new HashMap<>(hex.getAppearance());
-        appearance.remove("building");
-        if (level > 0) {
-            Terrain token = new Terrain(Terrains.BLDG_FLUFF, level);
-            hex.addTerrain(token);
-        }
-        hex.setAppearance(appearance);
+        hex.setAppearance(designed(appearance, designs(hex)));
     }
 
     /**

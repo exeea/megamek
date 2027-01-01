@@ -501,9 +501,9 @@ def atlas_replacements(path, available):
     replaced, atlases = set(), set()
     require(len(lines[2:]) % 2 == 0, "incomplete atlas mapping")
     for original, location in zip(lines[2::2], lines[3::2]):
-        match = re.fullmatch(r'- originalFilePath: "(data/images/(?:units|hexes)/[^"]+)"',
+        match = re.fullmatch(r'- originalFilePath: "(data/images/units/[^"]+)"',
                              original)
-        target = re.fullmatch(r'  atlasFilePath: "(data/images/(?:units|hexes)/[^"]+_atlas\.png)'
+        target = re.fullmatch(r'  atlasFilePath: "(data/images/units/[^"]+_atlas\.png)'
                               r'\([0-9]+,[0-9]+-[0-9]+,[0-9]+\)"', location)
         require(match and target, "invalid atlas reference")
         old, new = match.group(1), target.group(1)
@@ -586,7 +586,7 @@ def verify(archive, product, version, pins, versions, data_repo, companions=None
                 if path.startswith(prefix):
                     expected["data/images/force/Units/" + path[len(prefix):]] = blob
         expected.update({path: None for path in generated})
-        # The producer replaces correctly-sized unit/hex images with atlases;
+        # The producer replaces correctly-sized unit images with atlases;
         # its manifest is mandatory and cannot excuse missing fonts/names/etc.
         if product in ("MegaMek", "MekHQ"):
             require("data/images/imgFileAtlasMap.yml" in files,

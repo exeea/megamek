@@ -1687,7 +1687,7 @@ public final class GpuBoardWindow {
         window.focus();
         if (window.battleTools == null) {
             window.battleTools = new GpuBattleTools(gui, GpuHost::post, () -> window.closing || active != window,
-                  window::cards);
+                  window::cards, () -> window.gameHud.previews());
         }
         return window.battleTools;
     }

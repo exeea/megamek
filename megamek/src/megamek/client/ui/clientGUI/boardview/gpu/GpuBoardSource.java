@@ -78,7 +78,6 @@ import megamek.common.event.entity.GameEntityChangeEvent;
 import megamek.common.game.Game;
 import megamek.common.game.GameTurn;
 import megamek.common.moves.MovePath;
-import megamek.common.preference.ClientPreferences;
 import megamek.common.preference.IPreferenceChangeListener;
 import megamek.common.preference.PreferenceManager;
 import megamek.common.units.AbstractBuildingEntity;
@@ -200,13 +199,7 @@ final class GpuBoardSource implements BoardSource {
     /** The SBF client GUI whose keys this board forwards; null for a Total Warfare game. */
     private final @Nullable SBFClientGUI sbfGui;
     private final BoardListenerAdapter boardListener;
-    private final IPreferenceChangeListener preferenceListener = event -> {
-        if (ClientPreferences.MAP_TILESET.equals(event.getName())) {
-            dirtyTerrain();
-        } else {
-            refreshPreferences();
-        }
-    };
+    private final IPreferenceChangeListener preferenceListener = event -> refreshPreferences();
     private Board board;
     private List<BoardScene.Tile> tiles = List.of();
     private BoardFieldOfView fieldOfView = BoardFieldOfView.EMPTY;

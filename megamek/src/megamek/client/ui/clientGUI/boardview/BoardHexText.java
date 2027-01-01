@@ -6,8 +6,6 @@ import static megamek.client.ui.tileset.HexTileset.HEX_W;
 
 import java.awt.Color;
 import java.awt.Font;
-import java.awt.Graphics2D;
-import java.awt.Point;
 import java.awt.font.FontRenderContext;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,12 +27,10 @@ public record BoardHexText(String text, int baseline, Font font, int argb, boole
     private static final int HEX_TEXT_MARGIN = 6;
     /** The distance between the baselines of the stacked lines at the bottom edge, in artwork pixels. */
     private static final int LINE_SPACING = 10;
-    /** How far every label's outline reaches out of its glyphs, as a share of its font size: about a stem's width. */
-    private static final float OUTLINE = 0.05f;
-    /** The copies of a label's text, in a ring around it, that draw its outline. */
-    private static final int OUTLINE_COPIES = 8;
     private static final Font TACTICAL_DEPTH_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 26);
     private static final Font TACTICAL_CF_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 13);
+    /** The room {@link #fitted} leaves on each side of a line for its outline, as a share of the font size. */
+    private static final float OUTLINE = 0.05f;
     private static final FontRenderContext MEASURE = new FontRenderContext(null, true, true);
     /** The type block's terrains after the cover, in the order of their lines: ground, liquids, modifiers, FIRE. */
     private static final int[] BELOW_COVER = { Terrains.ROUGH, Terrains.RUBBLE, Terrains.PAVEMENT, Terrains.SAND,
@@ -42,55 +38,10 @@ public record BoardHexText(String text, int baseline, Font font, int argb, boole
           Terrains.MAGMA, Terrains.RAPIDS, Terrains.HAZARDOUS_LIQUID, Terrains.GEYSER, Terrains.IMPASSABLE,
           Terrains.FORTIFIED, Terrains.SOLARIS_ELEVATOR, Terrains.INDUSTRIAL_ELEVATOR, Terrains.SPACE, Terrains.FIRE };
 
-    public static void draw(Graphics2D graphics, Point origin, int width, List<BoardHexText> labels) {
-        draw(graphics, origin, width, labels, false);
-    }
-
-    /**
-     * Draws the labels centred in a hex {@code width} wide, each on its {@link #outline} unless Client Settings >
-     * Hex label outline is off; {@code printed} draws them black, always on a white outline, as the saved board image
-     * does.
-     */
-    public static void draw(Graphics2D graphics, Point origin, int width, List<BoardHexText> labels, boolean printed) {
-        boolean outlined = printed || GUIP.getHexLabelOutline();
-        for (BoardHexText label : labels) {
-            int argb = printed ? 0xFF000000 : label.argb();
-            graphics.setFont(label.font());
-            var metrics = graphics.getFontMetrics();
-            int x = origin.x + (width - metrics.stringWidth(label.text())) / 2;
-            int baseline = origin.y + label.baseline() + (label.fromTop() ? metrics.getAscent() : 0);
-            if (outlined) {
-                graphics.setColor(new Color(outline(argb), true));
-                float[] offsets = outlineOffsets(label.font().getSize2D());
-                for (int copy = 0; copy < offsets.length; copy += 2) {
-                    graphics.drawString(label.text(), x + offsets[copy], baseline + offsets[copy + 1]);
-                }
-            }
-            graphics.setColor(new Color(argb, true));
-            graphics.drawString(label.text(), x, baseline);
-        }
-    }
-
     /** The colour of the outline around a label of colour {@code argb}: white around dark text, else black. */
     public static int outline(int argb) {
         boolean light = (argb >> 16 & 255) * 299 + (argb >> 8 & 255) * 587 + (argb & 255) * 114 > 127_500;
         return argb & 0xFF000000 | (light ? 0 : 0xFFFFFF);
-    }
-
-    /**
-     * Where the copies of a label's text that draw its outline go, as x, y pairs in the units of its font, which is
-     * {@code size} large: a ring around the text, close enough for the copies to join into one outline. The saved
-     * image draws the outline so, far cheaper than stroking the glyphs' outlines. The 3D board draws a real stroke
-     * instead (VulkanHexLabels, GpuBoardSkin.OUTLINE_FONT).
-     */
-    public static float[] outlineOffsets(float size) {
-        float[] offsets = new float[2 * OUTLINE_COPIES];
-        for (int copy = 0; copy < OUTLINE_COPIES; copy++) {
-            double angle = copy * 2 * Math.PI / OUTLINE_COPIES;
-            offsets[2 * copy] = (float) (Math.cos(angle) * size * OUTLINE);
-            offsets[2 * copy + 1] = (float) (Math.sin(angle) * size * OUTLINE);
-        }
-        return offsets;
     }
 
     /** The hex's labels as the View menu's Hex Coords and Hex Types settings choose them. */

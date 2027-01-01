@@ -248,8 +248,8 @@ class CommonSettingsDialogTest {
 
     @Test
     void laysOutGameBoardGeneralSectionsOnSharedBalancedTracks() {
-        JLabel tilesetLabel = new JLabel(Messages.getString("CommonSettingsDialog.tileset"));
-        JComboBox<String> tileset = new JComboBox<>(new String[] { "saxarba" });
+        JLabel graphicsLabel = new JLabel(Messages.getString("CommonSettingsDialog.boardGraphics"));
+        JComboBox<String> graphics = new JComboBox<>(new String[] { "High" });
         JCheckBox noAction = new JCheckBox(Messages.getString("CommonSettingsDialog.nagForNoAction"));
         JCheckBox psr = new JCheckBox(Messages.getString("CommonSettingsDialog.nagForPSR"));
         JCheckBox masc = new JCheckBox(Messages.getString("CommonSettingsDialog.nagForMASC"));
@@ -272,8 +272,8 @@ class CommonSettingsDialogTest {
         ColourSelectorButton validColour = new ColourSelectorButton("Unit Valid Color");
         ColourSelectorButton selectedColour = new ColourSelectorButton("Unit Selected Color");
 
-        JPanel tilesetGrid = CommonSettingsDialog.createGameBoardFieldGrid(
-              "TestGameBoardTilesetGrid", tilesetLabel, tileset);
+        JPanel graphicsGrid = CommonSettingsDialog.createGameBoardFieldGrid(
+              "TestGameBoardGraphicsGrid", graphicsLabel, graphics);
         JPanel confirmationGrid = CommonSettingsDialog.createGameBoardOptionGrid(
               "TestGameBoardConfirmationsGrid", noAction, psr, masc, sprint);
         JPanel actionGrid = CommonSettingsDialog.createGameBoardOptionGrid(
@@ -286,27 +286,27 @@ class CommonSettingsDialogTest {
               "TestGameBoardUnitsGrid", List.of(damageLabel, damageIcon, unitId),
             List.of(textColour, validColour, selectedColour));
 
-        JPanel tilesetSection = settingsGroup(List.of(row(tilesetGrid)));
+        JPanel graphicsSection = settingsGroup(List.of(row(graphicsGrid)));
         JPanel confirmationSection = settingsGroup(List.of(row(confirmationGrid)));
         JPanel actionSection = settingsGroup(List.of(row(actionGrid)));
         JPanel controlsSection = settingsGroup(List.of(row(controlsGrid)));
         JPanel pathfinderSection = settingsGroup(List.of(row(pathfinderGrid)));
         JPanel unitsSection = settingsGroup(List.of(row(unitsGrid)));
         CommonSettingsPane pane = createSettingsPane("gameBoardGeneral",
-              tilesetSection, confirmationSection, actionSection, controlsSection, pathfinderSection, unitsSection);
+              graphicsSection, confirmationSection, actionSection, controlsSection, pathfinderSection, unitsSection);
         Component controlsFiller = controlsGrid.getComponent(7);
         Component unitOptionFiller = unitsGrid.getComponent(3);
         Component unitColourFiller = unitsGrid.getComponent(7);
 
-        assertSame(tileset, tilesetLabel.getLabelFor());
+        assertSame(graphics, graphicsLabel.getLabelFor());
         assertSame(buttons, buttonsLabel.getLabelFor());
         assertSame(players, playersLabel.getLabelFor());
         assertSame(pathfinder, pathfinderLabel.getLabelFor());
         assertAtConstrainedStandardAndWideWidths(pane,
-              List.of(tilesetSection, confirmationSection, actionSection,
+              List.of(graphicsSection, confirmationSection, actionSection,
                     controlsSection, pathfinderSection, unitsSection),
               laidOutPane -> assertAlignedBalancedRows(laidOutPane, List.of(
-                    List.of(tilesetLabel, tileset),
+                    List.of(graphicsLabel, graphics),
                     List.of(noAction, psr), List.of(masc, sprint),
                     List.of(focus, endFiring),
                     List.of(buttonsLabel, buttons), List.of(playersLabel, players),

@@ -52,7 +52,7 @@ class BoardArtworkTest {
         for (String name : List.of("models/board/classic/terrain/ground.png",
               "models/board/classic/buildings/test/building.png",
               "models/board/classic/buildings/test/tank.png",
-              "models/board/classic/buildings/test/industrial.png", "images/hexes/transparent/HexMask.png")) {
+              "models/board/classic/buildings/test/industrial.png", "models/board/classic/terrain/hex-mask.png")) {
             var image = new BufferedImage(84, 72, BufferedImage.TYPE_INT_ARGB);
             image.setRGB(0, 0, 0xffffffff);
             if (MARKS.containsKey(name)) { image.setRGB(MARKS.get(name), MARKS.get(name), 0xffff0000); }

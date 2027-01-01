@@ -41,22 +41,11 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import megamek.client.ui.util.ImageCache;
-import megamek.common.Configuration;
 import megamek.common.Hex;
-import megamek.common.board.Board;
-import megamek.common.board.BoardEditorBlueprint;
 import megamek.common.board.HexTile;
 import megamek.common.board.TilesetMatcher;
-import megamek.common.event.GameListener;
-import megamek.common.event.GameListenerAdapter;
-import megamek.common.event.board.BoardEvent;
-import megamek.common.event.board.BoardListener;
-import megamek.common.event.board.GameBoardChangeEvent;
-import megamek.common.event.board.GameBoardNewEvent;
-import megamek.common.game.IGame;
 import megamek.common.util.ImageUtil;
 import megamek.common.util.fileUtils.MegaMekFile;
 
@@ -66,7 +55,7 @@ import megamek.common.util.fileUtils.MegaMekFile;
  *
  * @author Ben
  */
-public class HexTileset implements BoardListener, AutoCloseable {
+public class HexTileset implements AutoCloseable {
     /** The image width of a hex image. */
     public static final int HEX_W = HexTile.WIDTH;
 
@@ -80,67 +69,20 @@ public class HexTileset implements BoardListener, AutoCloseable {
     private final Map<TilesetMatcher.Entry, List<Image>> entryImages = new IdentityHashMap<>();
     /** The one empty image every key file stands for ({@link TilesetMatcher#image}). */
     private Image keyImage;
-    private IGame observedGame;
-    private GameListener gameListener;
-    private final Set<Board> observedBoards = new java.util.HashSet<>();
     private final Map<Image, String> imageSources = new IdentityHashMap<>();
     private ImageCache<Hex, Image> basesCache = new ImageCache<>();
     private ImageCache<Hex, List<Image>> superimposedCache = new ImageCache<>();
     private ImageCache<Hex, List<Image>> orthographicCache = new ImageCache<>();
-    /**
-     * Whether a hex is drawn with the art its designs stand for ({@link BoardEditorBlueprint#artwork(Hex)}): the 2D board
-     * of a game, whose {@code .board2} holds designs instead of the legacy tokens (building art, transitions, kerbs,
-     * orchards, rough). The 3D board's artwork resolves designs itself, per owner.
-     */
-    private boolean designs;
 
-    /**
-     * Creates new HexTileset
-     */
-    public HexTileset(IGame game) {
-        this(game, Configuration.hexesDir());
-    }
-
-    /** Explicitly managed artwork cache, without game or board listeners. */
+    /** A tileset still to load ({@link #loadFromFile}). */
     public HexTileset(File imageRoot) {
         this(imageRoot, new TilesetMatcher(imageRoot));
     }
 
-    /** The images of an already loaded tileset text, such as the 3D board's one per JVM; no listeners. */
+    /** The images of an already loaded tileset text, such as the 3D board's one per JVM. */
     public HexTileset(File imageRoot, TilesetMatcher matcher) {
         this.imageRoot = imageRoot;
         this.matcher = matcher;
-    }
-
-    /** A separate artwork root lets the 3D board keep its own editable tileset. */
-    public HexTileset(IGame game, File imageRoot) {
-        this(imageRoot);
-        designs = true;
-        // The Board and Game listeners
-        // The HexTileSet caches images with the hex object as key. Therefore, it must listen to Board events to
-        // clear changed (but not replaced) hexes from the cache. It must listen to Game events to catch when a board
-        // is entirely replaced to be able to register itself to the new board.
-        observedGame = game;
-        gameListener = new GameListenerAdapter() {
-
-            @Override
-            public void gameBoardNew(GameBoardNewEvent e) {
-                clearAllHexes();
-                replacedBoard(e);
-            }
-
-            @Override
-            public void gameBoardChanged(GameBoardChangeEvent e) {
-                clearAllHexes();
-            }
-
-        };
-        game.addGameListener(gameListener);
-        for (Board board : game.getBoards().values()) {
-            if (board != null && observedBoards.add(board)) {
-                board.addBoardListener(this);
-            }
-        }
     }
 
     /** Clears the image cache for the given hex. */
@@ -168,8 +110,7 @@ public class HexTileset implements BoardListener, AutoCloseable {
      * best image is used.
      */
     public synchronized Object[] assignMatch(Hex hex) {
-        TilesetMatcher.Selection selection = matcher.select(designs && !hex.getAppearance().isEmpty()
-              ? BoardEditorBlueprint.get().artwork(hex) : hex);
+        TilesetMatcher.Selection selection = matcher.select(hex);
         List<Image> orthographic = images(selection.orthographic());
         List<Image> superimposed = images(selection.supers());
         Image base = image(selection.base());
@@ -217,11 +158,6 @@ public class HexTileset implements BoardListener, AutoCloseable {
         return images;
     }
 
-    /** The levels of a decorative terrain this tileset has images for: {@link TilesetMatcher#definedFluffLevels}. */
-    public List<Integer> definedFluffLevels(Hex structure, int fluffTerrain) {
-        return matcher.definedFluffLevels(structure, fluffTerrain);
-    }
-
     public synchronized Image getBase(Hex hex) {
         Image i = basesCache.get(hex);
         if (i == null) {
@@ -258,50 +194,12 @@ public class HexTileset implements BoardListener, AutoCloseable {
         matcher.load(filename);
     }
 
-    public Set<String> getThemes() {
-        return matcher.getThemes();
-    }
-
     public synchronized String imageSource(Image image) {
         return imageSources.getOrDefault(image, "");
     }
 
     @Override
     public void close() {
-        if (observedGame != null) {
-            observedGame.removeGameListener(gameListener);
-            observedGame = null;
-        }
-        observedBoards.forEach(board -> board.removeBoardListener(this));
-        observedBoards.clear();
-        clearAllHexes();
-    }
-
-    private void replacedBoard(GameBoardNewEvent e) {
-        if (observedGame == null) {
-            return;
-        }
-        if (e.getOldBoard() != null && !observedGame.getBoards().containsValue(e.getOldBoard())) {
-            e.getOldBoard().removeBoardListener(this);
-            observedBoards.remove(e.getOldBoard());
-        }
-        if (e.getNewBoard() != null && observedBoards.add(e.getNewBoard())) {
-            e.getNewBoard().addBoardListener(this);
-        }
-    }
-
-    @Override
-    public void boardNewBoard(BoardEvent b) {
-        clearAllHexes();
-    }
-
-    @Override
-    public void boardChangedHex(BoardEvent b) {
-        clearHex(((Board) b.getSource()).getHex(b.getCoords()));
-    }
-
-    @Override
-    public void boardChangedAllHexes(BoardEvent b) {
         clearAllHexes();
     }
 }

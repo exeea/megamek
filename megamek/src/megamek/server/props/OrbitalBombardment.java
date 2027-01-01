@@ -91,13 +91,6 @@ public class OrbitalBombardment {
         return y - radius;
     }
 
-    public String getImageSignature(Coords boardPosition) {
-        var offsetX = boardPosition.getX() - getXOffset();
-        var offsetY = boardPosition.getY() - getYOffset();
-        var modifier = offsetX % 2 == 0 ? "" : "_odd";
-        return String.format("col_%d_row_%d%s.png", offsetX, offsetY, modifier);
-    }
-
     public List<Coords> getAllAffectedCoords() {
         return coords.allAtDistanceOrLess(radius);
     }

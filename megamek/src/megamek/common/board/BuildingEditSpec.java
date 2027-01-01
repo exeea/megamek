@@ -108,12 +108,6 @@ public class BuildingEditSpec implements Serializable {
     private int magnitude = 1;
 
     /**
-     * Which special image the building is drawn with, or zero for the ordinary artwork for its type. Boards use this
-     * to give a district its look - a row of warehouses is ordinary medium buildings with a fluff image on each.
-     */
-    private int fluffImage;
-
-    /**
      * Describes the building that should stand in the given hex.
      *
      * @param coords  The hex the building stands in
@@ -213,15 +207,6 @@ public class BuildingEditSpec implements Serializable {
 
     public void setMagnitude(int magnitude) {
         this.magnitude = magnitude;
-    }
-
-    /** @return which special image the building is drawn with, or zero for the ordinary artwork for its type */
-    public int getFluffImage() {
-        return fluffImage;
-    }
-
-    public void setFluffImage(int fluffImage) {
-        this.fluffImage = fluffImage;
     }
 
     public void setBasement(BasementType basement) {

@@ -1,6 +1,6 @@
 {
   "MegaMek": {
-    "images": ["camo", "fluff", "hexes", "misc", "paperdolls", "portraits", "temp", "units", "universe", "widgets"],
+    "images": ["camo", "fluff", "misc", "paperdolls", "portraits", "temp", "units", "universe", "widgets"],
     "loose": ["css/**/*.*", "forcegenerator/**/*.*", "mapgen/**/*.*", "mapsetup/**/*.*", "names/**/*.*", "scenarios/**/*.*", "sounds/**/*.*", "sourcebooks/*.*", "universe/eras.xml", "universe/ranks.xml", "universe/commands/**/*.*", "universe/factions/**/*.*"]
   },
   "MegaMekLab": {

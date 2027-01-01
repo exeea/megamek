@@ -34,12 +34,8 @@
 package megamek.client.ui.dialogs;
 
 import java.awt.BorderLayout;
-import java.awt.Graphics2D;
-import java.awt.GridBagLayout;
-import java.awt.Image;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
-import java.awt.image.BufferedImage;
 import java.io.Serial;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,14 +43,11 @@ import java.util.function.IntConsumer;
 import java.util.stream.IntStream;
 import javax.swing.ButtonGroup;
 import javax.swing.ButtonModel;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
-import javax.swing.SwingConstants;
 
 import megamek.client.ui.Messages;
 import megamek.client.ui.clientGUI.ClientGUI;
@@ -63,7 +56,6 @@ import megamek.client.ui.clientGUI.boardview.gpu.GpuBoardWindow.DialogRow;
 import megamek.client.ui.dialogs.phaseDisplay.DeployFacingChoiceDialog;
 import megamek.client.ui.panels.FacingPickerPanel;
 import megamek.codeUtilities.MathUtility;
-import megamek.common.Hex;
 import megamek.common.equipment.MiscType;
 import megamek.common.equipment.Mounted;
 import megamek.common.equipment.WeaponMounted;
@@ -141,18 +133,6 @@ public class TurretFacingDialog extends JDialog implements ActionListener {
                 button.setSelected(true);
             }
         }
-        setLayout(new BorderLayout());
-        JPanel tempPanel = new JPanel(new BorderLayout());
-        JPanel panNorth = new JPanel(new GridBagLayout());
-        JPanel panWest = new JPanel(new BorderLayout());
-        JPanel panEast = new JPanel(new BorderLayout());
-        JPanel panSouth = new JPanel(new GridBagLayout());
-        panNorth.add(facings.getFirst());
-        panSouth.add(facings.get(3));
-        panWest.add(facings.get(5), BorderLayout.NORTH);
-        panWest.add(facings.get(4), BorderLayout.SOUTH);
-        panEast.add(facings.get(1), BorderLayout.NORTH);
-        panEast.add(facings.get(2), BorderLayout.SOUTH);
         // for shoulder turrets, we need to disable the appropriate facings
         // opposite of the shoulder the turret is mounted on
         if (turret.getType().hasFlag(MiscType.F_SHOULDER_TURRET)) {
@@ -169,32 +149,7 @@ public class TurretFacingDialog extends JDialog implements ActionListener {
                 button.setEnabled(false);
             }
         }
-        tempPanel.add(panNorth, BorderLayout.NORTH);
-        tempPanel.add(panWest, BorderLayout.WEST);
-
-        JLabel labImage = new JLabel();
-        clientgui.loadPreviewImage(labImage, mek);
-        Image mekImage = ((ImageIcon) labImage.getIcon()).getImage();
-        Image hexImage = clientgui.getTilesetManager().baseFor(new Hex());
-        BufferedImage toDraw = new BufferedImage(84, 72, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g2 = toDraw.createGraphics();
-        g2.drawImage(hexImage, 0, 0, null);
-        g2.drawImage(mekImage, 0, 0, null);
-        labImage.setIcon(new ImageIcon(toDraw));
-        labImage.setHorizontalAlignment(SwingConstants.CENTER);
-        tempPanel.add(labImage, BorderLayout.CENTER);
-        labImage.setOpaque(false);
-        tempPanel.add(labImage, BorderLayout.CENTER);
-        tempPanel.add(panEast, BorderLayout.EAST);
-        tempPanel.add(panSouth, BorderLayout.SOUTH);
-        JPanel buttonPanel = new JPanel();
-        buttonPanel.add(butOkay);
-        buttonPanel.add(butCancel);
-        add(tempPanel, BorderLayout.CENTER);
-        add(buttonPanel, BorderLayout.SOUTH);
-        pack();
-        setLocation((parent.getLocation().x + (parent.getSize().width / 2)) - (getSize().width / 2),
-              (parent.getLocation().y + (parent.getSize().height / 2)) - (getSize().height / 2));
+        layoutFacingPicker(parent, mek, 0);
     }
 
     public TurretFacingDialog(JFrame parent, Tank tank, ClientGUI clientgui) {
@@ -219,18 +174,6 @@ public class TurretFacingDialog extends JDialog implements ActionListener {
                 button.setSelected(true);
             }
         }
-        setLayout(new BorderLayout());
-        JPanel tempPanel = new JPanel(new BorderLayout());
-        JPanel panNorth = new JPanel(new GridBagLayout());
-        JPanel panWest = new JPanel(new BorderLayout());
-        JPanel panEast = new JPanel(new BorderLayout());
-        JPanel panSouth = new JPanel(new GridBagLayout());
-        panNorth.add(facings.getFirst());
-        panSouth.add(facings.get(3));
-        panWest.add(facings.get(5), BorderLayout.NORTH);
-        panWest.add(facings.get(4), BorderLayout.SOUTH);
-        panEast.add(facings.get(1), BorderLayout.NORTH);
-        panEast.add(facings.get(2), BorderLayout.SOUTH);
         // for shoulder turrets, we need to disable the appropriate facings
         // opposite of the shoulder the turret is mounted on
         facings.get((frontFacing + 3) % 6).setEnabled(false);
@@ -240,32 +183,7 @@ public class TurretFacingDialog extends JDialog implements ActionListener {
                 button.setEnabled(false);
             }
         }
-        tempPanel.add(panNorth, BorderLayout.NORTH);
-        tempPanel.add(panWest, BorderLayout.WEST);
-
-        JLabel labImage = new JLabel();
-        clientgui.loadPreviewImage(labImage, tank);
-        Image mekImage = ((ImageIcon) labImage.getIcon()).getImage();
-        Image hexImage = clientgui.getTilesetManager().baseFor(new Hex());
-        BufferedImage toDraw = new BufferedImage(84, 72, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g2 = toDraw.createGraphics();
-        g2.drawImage(hexImage, 0, 0, null);
-        g2.drawImage(mekImage, 0, 0, null);
-        labImage.setIcon(new ImageIcon(toDraw));
-        labImage.setHorizontalAlignment(SwingConstants.CENTER);
-        tempPanel.add(labImage, BorderLayout.CENTER);
-        labImage.setOpaque(false);
-        tempPanel.add(labImage, BorderLayout.CENTER);
-        tempPanel.add(panEast, BorderLayout.EAST);
-        tempPanel.add(panSouth, BorderLayout.SOUTH);
-        JPanel buttonPanel = new JPanel();
-        buttonPanel.add(butOkay);
-        buttonPanel.add(butCancel);
-        add(tempPanel, BorderLayout.CENTER);
-        add(buttonPanel, BorderLayout.SOUTH);
-        pack();
-        setLocation((parent.getLocation().x + (parent.getSize().width / 2)) - (getSize().width / 2),
-              (parent.getLocation().y + (parent.getSize().height / 2)) - (getSize().height / 2));
+        layoutFacingPicker(parent, tank, 0);
     }
 
     /**
@@ -307,7 +225,7 @@ public class TurretFacingDialog extends JDialog implements ActionListener {
                 button.setEnabled(false);
             }
         }
-        layoutFacingPicker(parent, tank);
+        layoutFacingPicker(parent, tank, 0);
     }
 
     /**
@@ -316,10 +234,11 @@ public class TurretFacingDialog extends JDialog implements ActionListener {
      *
      * @param parent the parent frame the dialog is centered on
      * @param unit   the unit whose preview image is shown in the center
+     * @param facing the facing that image is turned to
      */
-    private void layoutFacingPicker(JFrame parent, Entity unit) {
+    private void layoutFacingPicker(JFrame parent, Entity unit, int facing) {
         setLayout(new BorderLayout());
-        add(new FacingPickerPanel(facings, FacingPickerPanel.previewOnHex(clientgui, unit, 0)), BorderLayout.CENTER);
+        add(new FacingPickerPanel(facings, FacingPickerPanel.preview(clientgui, unit, facing)), BorderLayout.CENTER);
         JPanel buttonPanel = new JPanel();
         buttonPanel.add(butOkay);
         buttonPanel.add(butCancel);
@@ -363,18 +282,6 @@ public class TurretFacingDialog extends JDialog implements ActionListener {
                 button.setSelected(true);
             }
         }
-        setLayout(new BorderLayout());
-        JPanel tempPanel = new JPanel(new BorderLayout());
-        JPanel panNorth = new JPanel(new GridBagLayout());
-        JPanel panWest = new JPanel(new BorderLayout());
-        JPanel panEast = new JPanel(new BorderLayout());
-        JPanel panSouth = new JPanel(new GridBagLayout());
-        panNorth.add(facings.getFirst());
-        panSouth.add(facings.get(3));
-        panWest.add(facings.get(5), BorderLayout.NORTH);
-        panWest.add(facings.get(4), BorderLayout.SOUTH);
-        panEast.add(facings.get(1), BorderLayout.NORTH);
-        panEast.add(facings.get(2), BorderLayout.SOUTH);
         // The 2-point mount may only face forward or rear; disable the other four absolute facings.
         if (!directionalMountWeapon.hasDirectional360TorsoMount()) {
             for (int offset = 1; offset <= 5; offset++) {
@@ -390,35 +297,9 @@ public class TurretFacingDialog extends JDialog implements ActionListener {
                 button.setEnabled(false);
             }
         }
-        tempPanel.add(panNorth, BorderLayout.NORTH);
-        tempPanel.add(panWest, BorderLayout.WEST);
-
-        JLabel labImage = new JLabel();
-        clientgui.loadPreviewImage(labImage, mek);
-        Image mekImage = ((ImageIcon) labImage.getIcon()).getImage();
-        Image hexImage = clientgui.getTilesetManager().baseFor(new Hex());
-        BufferedImage toDraw = new BufferedImage(84, 72, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g2 = toDraw.createGraphics();
-        g2.drawImage(hexImage, 0, 0, null);
-        // The preview image always points north; rotate it to the Mek's actual board facing so the six facing
+        // The preview image always points north; turn it to the Mek's actual board facing so the six facing
         // buttons line up with what the player sees on the map (otherwise front/rear appears flipped).
-        g2.rotate(Math.toRadians(mek.getFacing() * 60.0), toDraw.getWidth() / 2.0, toDraw.getHeight() / 2.0);
-        g2.drawImage(mekImage, 0, 0, null);
-        g2.dispose();
-        labImage.setIcon(new ImageIcon(toDraw));
-        labImage.setHorizontalAlignment(SwingConstants.CENTER);
-        labImage.setOpaque(false);
-        tempPanel.add(labImage, BorderLayout.CENTER);
-        tempPanel.add(panEast, BorderLayout.EAST);
-        tempPanel.add(panSouth, BorderLayout.SOUTH);
-        JPanel buttonPanel = new JPanel();
-        buttonPanel.add(butOkay);
-        buttonPanel.add(butCancel);
-        add(tempPanel, BorderLayout.CENTER);
-        add(buttonPanel, BorderLayout.SOUTH);
-        pack();
-        setLocation((parent.getLocation().x + (parent.getSize().width / 2)) - (getSize().width / 2),
-              (parent.getLocation().y + (parent.getSize().height / 2)) - (getSize().height / 2));
+        layoutFacingPicker(parent, mek, mek.getFacing());
     }
 
     /**

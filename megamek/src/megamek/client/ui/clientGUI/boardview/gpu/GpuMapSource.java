@@ -302,16 +302,16 @@ final class GpuMapSource implements BoardSource {
         if (editor != null) {
             long generation = boardGeneration;
             for (var action : List.of(BoardEditorSession.Action.OPEN, BoardEditorSession.Action.SAVE,
-                  BoardEditorSession.Action.SAVE_AS, BoardEditorSession.Action.SAVE_IMAGE)) {
+                  BoardEditorSession.Action.SAVE_AS)) {
                 String key = switch (action) {
                     case OPEN -> "fileBoardOpen";
                     case SAVE -> "fileBoardSave";
-                    case SAVE_AS -> "fileBoardSaveAs";
-                    default -> "fileBoardSaveAsImage";
+                    default -> "fileBoardSaveAs";
                 };
                 commands.add(menuCommand(key, "CommonMenuBar." + key,
                       () -> editorCommand(new BoardEditorSession.Command(action), generation)));
             }
+            commands.add(printCommand("fileBoardSaveAsImage", "CommonMenuBar.fileBoardSaveAsImage"));
             // The launcher's Recent Boards list; an entry opens through the session's Open (with its save prompt).
             List<BoardScene.Command> recent = new ArrayList<>();
             for (String file : RecentBoardList.getRecentBoards()) {
@@ -327,8 +327,7 @@ final class GpuMapSource implements BoardSource {
             commands.add(new BoardScene.Command("boardRunBoardTagger", Messages.getString("CommonMenuBar.boardRunBoardTagger"),
                   "", !tagging, false, false, List.of(), () -> onSwing(() -> { if (!closed) { runBoardTagger(); } })));
         }
-        commands.add(new BoardScene.Command("fileBoardPrint", Messages.getString("CommonMenuBar.PrintMenu"), "",
-              !printing && !choosingPrint, false, false, List.of(), () -> onSwing(this::choosePrint)));
+        if (editor == null) { commands.add(printCommand("fileBoardPrint", "CommonMenuBar.PrintMenu")); }
         GUIPreferences gui = GUIPreferences.getInstance();
         List<BoardScene.Command> view = new ArrayList<>(List.of(renderer(gui),
               viewCommand(ClientGUI.VIEW_TOGGLE_HEX_COORDS, editor == null ? KeyCommandBind.HEX_COORDS : null,
@@ -492,14 +491,22 @@ final class GpuMapSource implements BoardSource {
     void settings(Settings settings) {
         this.settings = settings;
     }
-    /** Print writes the 3D snapshot as a printable JPEG, to a file chosen in the system's save dialog. */
+
+    /** The board's picture: the preview's Print and the editor's Save As Image. */
+    private BoardScene.Command printCommand(String id, String label) {
+        return new BoardScene.Command(id, Messages.getString(label), "", !printing && !choosingPrint, false, false,
+              List.of(), () -> onSwing(this::choosePrint));
+    }
+
+    /** Writes the 3D snapshot as a printable JPEG, to a file chosen in the system's save dialog. */
     private void choosePrint() {
         if (closed || printing || choosingPrint) { return; }
         choosingPrint = true;
         refresh();
         try {
-            Path near = editor == null ? null : editor.path();
+            Path near = editor == null ? null : editor.suggestedPath();
             SystemFileDialog.Request request = printRequest(near == null ? new File(".") : near.toFile().getParentFile(),
+                  Messages.getString(editor == null ? "CommonMenuBar.PrintMenu" : "BoardEditor.saveAsImage"),
                   near == null ? board.getBoardName() : BoardFile.withoutExtension(near.getFileName().toString()), "-3d");
             SystemFileDialog.show(request, fileDialogOwner, () -> owner, fileDialogBusy, choice -> {
                 choosingPrint = false;
@@ -523,8 +530,8 @@ final class GpuMapSource implements BoardSource {
     }
 
     /** The system save dialog's request for a print's JPEG in {@code directory}. */
-    static SystemFileDialog.Request printRequest(File directory, String name, String suffix) {
-        return new SystemFileDialog.Request(directory, Messages.getString("CommonMenuBar.PrintMenu"),
+    static SystemFileDialog.Request printRequest(File directory, String title, String name, String suffix) {
+        return new SystemFileDialog.Request(directory, title,
               new FileNameExtensionFilter(Messages.getString("GpuBoard.print.filter"), "jpg", "jpeg"), true,
               (name == null || name.isBlank() ? "board" : name) + suffix + ".jpg");
     }

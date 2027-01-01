@@ -89,7 +89,7 @@ public class BuildingFacingDialog extends AbstractButtonDialog {
             facings.add(button);
             buttonGroup.add(button);
         }
-        return new FacingPickerPanel(facings, FacingPickerPanel.previewOnHex(clientgui, building, 0));
+        return new FacingPickerPanel(facings, FacingPickerPanel.preview(clientgui, building, 0));
     }
 
     /**

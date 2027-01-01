@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import megamek.client.ui.tileset.HexTileset;
 import megamek.common.Hex;
 import megamek.common.board.Board;
 import megamek.common.board.BoardDecoration;
@@ -28,7 +27,6 @@ import megamek.common.board.BoardTreeDistribution;
 import megamek.common.board.Coords;
 import megamek.common.board.HexAppearance;
 import megamek.common.board.HexTile;
-import megamek.common.game.Game;
 import megamek.common.units.Terrains;
 import megamek.common.util.BoardUtilities;
 import org.junit.jupiter.api.Test;
@@ -115,12 +113,12 @@ class BoardContainerYardTest {
             float dy = HexTile.centerY(over, HexTile.HEIGHT) - HexTile.centerY(base, HexTile.HEIGHT);
             assertEquals(0, Math.hypot(boom.x() - dx, boom.y() - dy), 1, "81:" + (i + 1) + " booms over " + over);
             // The 2D board draws the legacy sprite of the turned look.
-            assertEquals(crane.getAppearance().get("vegetation"), blueprint.reproducing(crane, blueprint.artwork(crane).getTerrain(Terrains.FLUFF)));
+            assertEquals(crane.getAppearance().get("vegetation"), blueprint.reproducing(crane, blueprint.artwork(crane, "vegetation").getTerrain(Terrains.FLUFF)));
         }
         assertEquals(turned(tip), turned(new Coords(2, 2)).translated((HEADINGS[0][0] + 3) % 6));
         assertTrue(turned.getHex(turned(tip)).getDecorations().isEmpty(), "The reached tip stays drawn by the turned boom");
         // Rows read alike turned round: the 2D board keeps the hex's own token.
-        assertEquals(5, blueprint.artwork(turned.getHex(turned(rows))).getTerrain(Terrains.FLUFF).getExits());
+        assertEquals(5, blueprint.artwork(turned.getHex(turned(rows)), "vegetation").getTerrain(Terrains.FLUFF).getExits());
     }
 
     /** Where a 180-degree turn of the 20 x 26 crane sheet moves {@code at}. */
@@ -239,39 +237,5 @@ class BoardContainerYardTest {
               .noneMatch(f -> f.decoration() != null || f.kind() == BoardScene.FeatureKind.TREE));
         // The look stays on the hex, dormant: woods grown back draw it again.
         assertNotNull(BoardSceneryLayouts.skin(yard("woods:1;foliage_elev:2", CRANE, 60)));
-    }
-
-    @Test
-    void theTwoDBoardDrawsTheLegacySpriteOfTheRotation() throws Exception {
-        Game game = new Game();
-        var tileset = new HexTileset(game);
-        try {
-            tileset.loadFromFile("saxarba.tileset");
-            String light = "woods:1;foliage_elev:2", heavy = "woods:2;foliage_elev:2";
-            var blueprint = BoardEditorBlueprint.get();
-            // The rows' axes: 60 and 240 are one (the NE-SW legacy rows, 80:08), an odd step takes the nearer axis; a
-            // crane keeps its exact heading; a look without legacy art draws the Rows' sprite.
-            for (var expected : Map.of(yard(light, ROWS, 60), light + ";fluff:80:08", yard(light, ROWS, 240), light + ";fluff:80:08",
-                  yard(light, ROWS, 270), light + ";fluff:80:23", yard(light, ROWS, 30), light + ";fluff:80:01",
-                  yard(light, CRANE, 240), light + ";fluff:81:19", yard(light, CRANE, 60), light + ";fluff:81:13",
-                  yard(light, "woods/container-yard/yard-gantry", null), light + ";fluff:80:01").entrySet()) {
-                assertEquals(tileset.assignMatch(new Hex(0, expected.getValue(), ""))[1], tileset.assignMatch(expected.getKey())[1],
-                      expected.getValue());
-            }
-            // Only light (and foliage) woods have yard sprites: heavy woods draw their own woods sprite.
-            List<?> heavyYard = (List<?>) tileset.assignMatch(yard(heavy, ROWS, null))[1];
-            assertTrue(heavyYard.containsAll((List<?>) tileset.assignMatch(new Hex(0, heavy, ""))[1]));
-            assertFalse(heavyYard.containsAll((List<?>) tileset.assignMatch(new Hex(0, light + ";fluff:80:01", ""))[1]));
-            // A game of a loaded .board keeps its own token (80:05: its own colours).
-            Board board = pavement(3, 3);
-            Coords at = new Coords(1, 1);
-            board.setHex(at, new Hex(0, light + ";fluff:80:05", ""));
-            BoardSceneryLayouts.convert(board);
-            Hex legacy = board.getHex(at);
-            assertEquals(5, blueprint.artwork(legacy).getTerrain(Terrains.FLUFF).getExits());
-            assertEquals(tileset.assignMatch(new Hex(0, light + ";fluff:80:05", ""))[1], tileset.assignMatch(legacy)[1]);
-        } finally {
-            tileset.close();
-        }
     }
 }

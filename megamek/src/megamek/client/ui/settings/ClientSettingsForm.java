@@ -3,7 +3,6 @@ package megamek.client.ui.settings;
 
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
-import java.io.File;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -29,7 +28,6 @@ import megamek.client.ui.clientGUI.boardview.gpu.GpuGraphicsCard;
 import megamek.client.ui.panels.CommonSettingsPane;
 import megamek.client.ui.util.KeyCommandBind;
 import megamek.client.ui.util.PlayerColour;
-import megamek.common.Configuration;
 import megamek.common.KeyBindParser;
 import megamek.common.enums.WeaponSortOrder;
 import megamek.common.equipment.SensorFamily;
@@ -87,8 +85,6 @@ public final class ClientSettingsForm extends SettingsForm {
     public static final String FILES = "files";
     public static final String LOGS = "logs";
     public static final String FOLDERS = "folders";
-    /** The extension of the 3D board's tileset files. */
-    static final String TILESET = ".tileset";
     /** Image formats supported by the board editor trace layer. */
     static final List<String> IMAGE_EXTENSIONS = List.of("png", "jpg", "jpeg", "bmp");
     /** The ProtoMek point codes' first letters, as the client preferences keep them: A, Alpha and alpha. */
@@ -236,7 +232,7 @@ public final class ClientSettingsForm extends SettingsForm {
         pages.add(automation(gui, client));
         pages.add(bots(gui, client));
         pages.add(units(client));
-        pages.add(board(gui, client));
+        pages.add(board(gui));
         pages.add(labels(gui));
         pages.add(marks(gui));
         pages.add(trace(gui));
@@ -475,17 +471,13 @@ public final class ClientSettingsForm extends SettingsForm {
     }
 
     /** How the 3D board draws its terrain and the labels on its hexes. */
-    private Page board(IPreferenceStore gui, ClientPreferences client) {
+    private Page board(IPreferenceStore gui) {
         List<Section> sections = new ArrayList<>();
-        List<String> tilesets = tilesets(client.getMapTileset());
         sections.add(section(BOARD, "terrain", "ClientSettings.battlefield.board.terrain",
               row(gui, GUIPreferences.BOARD_GRAPHICS, Kind.CHOICE, "ClientSettings.battlefield.graphics",
                     Arrays.stream(BoardGraphics.values()).map(Enum::name).toList(),
                     List.of(Messages.getString("CommonMenuBar.viewGraphicsClassic"),
                           Messages.getString("CommonMenuBar.viewGraphicsEnhanced"))),
-              row(client, ClientPreferences.MAP_TILESET, Kind.CHOICE, "ClientSettings.battlefield.tileset",
-                    tilesets, tilesets.stream().map(name -> name.substring(0, name.length() - TILESET.length()))
-                          .toList()),
               flag(gui, GUIPreferences.SHOW_WRECKS, "wrecks")));
         sections.add(section(BOARD, "hexes", "ClientSettings.battlefield.board.hexes",
               flag(gui, GUIPreferences.SHOW_COORDS, "coords"),
@@ -583,25 +575,6 @@ public final class ClientSettingsForm extends SettingsForm {
               colours), section(PALETTE, "camo", "ClientSettings.colours.palette.camo",
               row(gui, GUIPreferences.USE_CAMO_OVERLAY, Kind.BOOLEAN, false, "ClientSettings.colours.camoOverlay",
                     "ClientSettings.colours.camoOverlay.help", List.of()))));
-    }
-
-    /**
-     * @return the tileset files the 3D board can draw: those MegaMek ships and those in the user's data folder, with
-     *       {@code current} too when it is in neither, so the choice keeps it
-     */
-    static List<String> tilesets(@Nullable String current) {
-        Set<String> names = new LinkedHashSet<>();
-        for (File folder : List.of(Configuration.hexesDir(),
-              new File(Configuration.userDataDir(), Configuration.hexesDir().toString()))) {
-            String[] found = folder.list((directory, name) -> name.endsWith(TILESET));
-            if (found != null) {
-                Arrays.stream(found).sorted().forEach(names::add);
-            }
-        }
-        if (current != null && current.endsWith(TILESET)) {
-            names.add(current);
-        }
-        return List.copyOf(names);
     }
 
     // ---- Messages

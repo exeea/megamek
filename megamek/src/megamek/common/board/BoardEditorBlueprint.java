@@ -568,13 +568,6 @@ public final class BoardEditorBlueprint {
         return design != null && variants.get(design.variant()).owner().equals("vegetation");
     }
 
-    /** {@code source} with every owner's design selectors ({@link #artwork(Hex, String)}): what its tokens would draw. */
-    public Hex artwork(Hex source) {
-        Hex result = source;
-        for (String owner : source.getAppearance().keySet()) { result = artwork(result, owner); }
-        return result;
-    }
-
     /**
      * The vegetation design {@code design} on a board that {@code BoardUtilities.flip} flips ({@code horizontal}: east
      * for west, {@code vertical}: north for south): a skin turns with the board, a half turn when both flip; one axis

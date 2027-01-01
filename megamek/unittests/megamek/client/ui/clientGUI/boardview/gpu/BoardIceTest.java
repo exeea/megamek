@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.File;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -23,6 +22,7 @@ import megamek.client.ui.tileset.HexTileset;
 import megamek.common.Hex;
 import megamek.common.board.Board;
 import megamek.common.board.Coords;
+import megamek.common.board.TilesetScenery;
 import megamek.common.game.Game;
 import megamek.common.units.Terrains;
 import org.junit.jupiter.api.Test;
@@ -31,10 +31,10 @@ import org.megamek.render.math.Vector3;
 
 class BoardIceTest {
     @Test
-    void hiddenBlackIceDoesNotReplaceLegacy2DGrassWithPavement() throws Exception {
+    void hiddenBlackIceDoesNotReplaceGrassWithPavement() throws Exception {
         onEdt(() -> {
-            try (var tiles = new HexTileset(new File("data/images/hexes"))) {
-                tiles.loadFromFile("saxarba.tileset");
+            try (var tiles = new HexTileset(TilesetScenery.tileset().root())) {
+                tiles.loadFromFile("tileset/classic.tileset");
                 var dry = new Hex(0, "road:1:9", "grass");
                 var hidden = new Hex(0, "road:1:9;black_ice:1", "grass");
                 assertEquals(tiles.getBase(dry), tiles.getBase(hidden));

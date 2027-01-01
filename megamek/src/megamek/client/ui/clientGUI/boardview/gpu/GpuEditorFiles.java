@@ -49,7 +49,7 @@ final class GpuEditorFiles {
     boolean command(Command command) {
         if (prompt != null) { return true; }
         if (command.action() != Action.NEW && command.action() != Action.OPEN && command.action() != Action.SAVE
-              && command.action() != Action.SAVE_AS && command.action() != Action.SAVE_IMAGE) { return false; }
+              && command.action() != Action.SAVE_AS) { return false; }
         editor.finishStroke();
         switch (command.action()) {
             case NEW -> {
@@ -69,15 +69,6 @@ final class GpuEditorFiles {
                 }
             });
             case SAVE, SAVE_AS -> save(command.action() == Action.SAVE_AS, () -> { });
-            case SAVE_IMAGE -> {
-                Path near = editor.suggestedPath();
-                choose(UiFileDialog.Mode.SAVE, text("BoardEditor.saveAsImage"), "board-images", near,
-                      near == null ? "" : BoardFile.withoutExtension(near.getFileName().toString()) + ".png",
-                      new UiFileDialog.Filter(text("FileDialog.pngFilter"), "png"), file -> {
-                          try { editor.saveImage(file); }
-                          catch (IOException | RuntimeException failure) { failed(failure); }
-                      });
-            }
             default -> { }
         }
         return true;

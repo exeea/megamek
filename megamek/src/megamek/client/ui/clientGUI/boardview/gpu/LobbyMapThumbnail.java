@@ -23,7 +23,7 @@ import megamek.common.board.Coords;
  * player's side and the danger colour for the others, the local player's own zone edged in the text colour. It is
  * baked off the GPU thread into an image the screen uploads once per map or zone change.
  */
-final class LobbyMapThumbnail {
+public final class LobbyMapThumbnail {
     /** The image's longer side in pixels: sharp at the column's widest on a screen scaled twice. */
     static final int LONG_SIDE = 720;
     /** A hex's terrain fills this much of it, so the gaps between hexes read as the grid, as on the minimap. */
@@ -68,9 +68,7 @@ final class LobbyMapThumbnail {
         int rows = board.getHeight();
         double unit = unit(columns, rows, longSide);
         BufferedImage image = image(columns, rows, unit);
-        Graphics2D g = image.createGraphics();
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+        Graphics2D g = graphics(image);
         double radius = unit / 2;
         paintTerrain(g, board, unit);
         g.setStroke(new BasicStroke((float) Math.max(1.5, unit * ZONE_EDGE), BasicStroke.CAP_ROUND,
@@ -119,6 +117,24 @@ final class LobbyMapThumbnail {
               Math.max(1, (int) Math.round((rows + .5) * HEX_HEIGHT * unit)), BufferedImage.TYPE_INT_ARGB);
     }
 
+    private static Graphics2D graphics(BufferedImage image) {
+        Graphics2D g = image.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+        return g;
+    }
+
+    /** {@code board}'s terrain alone, as large as fits {@code maxWidth} by {@code maxHeight} pixels. */
+    public static BufferedImage terrain(Board board, int maxWidth, int maxHeight) {
+        double unit = Math.min(maxWidth / (board.getWidth() * .75 + .25),
+              maxHeight / ((board.getHeight() + .5) * HEX_HEIGHT));
+        BufferedImage image = image(board.getWidth(), board.getHeight(), unit);
+        Graphics2D g = graphics(image);
+        paintTerrain(g, board, unit);
+        g.dispose();
+        return image;
+    }
+
     /** The common terrain layer of lobby and briefing previews, with the in-game minimap's captured colours. */
     static void paintTerrain(Graphics2D g, Board board, double unit) {
         for (int x = 0; x < board.getWidth(); x++) {
@@ -140,9 +156,7 @@ final class LobbyMapThumbnail {
         int rows = columns == 0 ? 0 : zone[0].length;
         double unit = unit(columns, rows, longSide);
         BufferedImage image = image(columns, rows, unit);
-        Graphics2D g = image.createGraphics();
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+        Graphics2D g = graphics(image);
         double radius = unit / 2;
         g.setColor(style.fill());
         for (int x = 0; x < columns; x++) {

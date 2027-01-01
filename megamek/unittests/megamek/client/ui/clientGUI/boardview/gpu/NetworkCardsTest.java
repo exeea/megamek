@@ -78,7 +78,7 @@ class NetworkCardsTest {
             when(client.getLocalPlayer()).thenReturn(me);
             LobbyNativeDialogs cards = new LobbyNativeDialogs(ui.kit, ui.stage, false);
             Queue<Runnable> queued = new ArrayDeque<>();
-            GpuBattleTools tools = new GpuBattleTools(gui, queued::add, () -> false, () -> cards);
+            GpuBattleTools tools = new GpuBattleTools(gui, queued::add, () -> false, () -> cards, () -> null);
 
             tools.novaNetworks();
             for (Runnable work = queued.poll(); work != null; work = queued.poll()) {

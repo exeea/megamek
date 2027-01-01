@@ -30,7 +30,7 @@ import megamek.logging.MMLogger;
  * JVM) a hex selects, how the 3D board treats each scenery layer, and which layers the legacy conversion takes. An
  * entry names a Classic image, or the key of art the 3D board never draws as an image: a structure's model
  * ({@code buildings/...}), the scenery layout ({@code scenery/...}) or legacy decal ({@code decal/...}) the conversion
- * turns a token into, the quay sprite ({@code quay/...}), a road ({@code route}: the 3D roads draw it), a bridge
+ * turns a token into, a road ({@code route}: the 3D roads draw it), a bridge
  * ({@code bridge}: both graphics draw the 3D bridge), a container yard ({@code design}: its design draws it), water
  * and rapids ({@code water}: the water animation, tinted or toned; frozen, its still first frame under the ice), space
  * ({@code space}: transparent) and molten magma ({@code magma}: its animated surface covers the column). It reads no
@@ -89,9 +89,7 @@ public final class TilesetScenery {
          * Neither drawn nor converted: a structure's model, a road-fluff kerb, rough or a vegetation design's woods art
          * (orchard, container yard) covers it.
          */
-        SKIPPED,
-        /** The old perspective quay sprite, which the fitted quay wall replaces. */
-        QUAY
+        SKIPPED
     }
 
     /**
@@ -568,12 +566,6 @@ public final class TilesetScenery {
                 continue;
             }
             String key = layer.key();
-            // Both GPU views use the fitted quay wall. Its old perspective sprite must not also be
-            // projected onto the seabed or baked into the Tactical View's ground artwork.
-            if (key.startsWith("quay/")) {
-                result.add(new Layer(layer, types, Kind.QUAY, null, false));
-                continue;
-            }
             // layouts.json is the one legacy key -> mesh table; no mesh sits at a legacy key.
             if (!key.isEmpty() && BoardSceneryLayouts.hasLayout(key)) {
                 models.add(new Scenery.Model(key, types));

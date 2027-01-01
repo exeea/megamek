@@ -168,6 +168,7 @@ final class GpuHud implements GpuBoardHud {
     final GpuBoardFacing facing = new GpuBoardFacing(this);
     private final GpuDeployHeight deployHeight;
     private final GpuHudKit kit;
+    private GpuEditorPreviews previews;
     private final GpuContextMenu contextMenu;
     /** The popover of an allied bot's waypoint, which a click on its flag opens. */
     private final GpuWaypointPopover waypoint;
@@ -467,6 +468,12 @@ final class GpuHud implements GpuBoardHud {
 
     @Override
     public megamek.client.ui.toolkit.UiKit uiKit() { return kit.ui; }
+
+    /** The HUD disposes {@code value}. */
+    void previews(GpuEditorPreviews value) { previews = value; }
+
+    @Override
+    public GpuEditorPreviews previews() { return previews; }
 
     @Override
     public void resize(int width, int height, float displayScale) {
@@ -1702,6 +1709,7 @@ final class GpuHud implements GpuBoardHud {
     public void dispose() {
         facing.cancel();
         components.forEach(Component::dispose);
+        if (previews != null) { previews.dispose(); }
         stage.dispose();
         kit.dispose();
     }

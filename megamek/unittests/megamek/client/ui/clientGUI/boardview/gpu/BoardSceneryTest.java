@@ -9,13 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.image.BufferedImage;
-import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import javax.imageio.ImageIO;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -373,9 +371,8 @@ class BoardSceneryTest {
     static final List<Integer> COUNTS = List.of(10, 6, 10, 11, 7, 6, 5, 6, 5, 6);
 
     @Test
-    void everyParkingSpriteKeepsItsCarsAndNeutralBodiesMatchTheOriginalPixels() throws Exception {
+    void everyParkingLayoutKeepsItsCars() throws Exception {
         var root = Configuration.dataDir().toPath().resolve("models/board");
-        int neutralCars = 0;
         for (int index = 0; index < VARIANTS.size(); index++) {
             String variant = VARIANTS.get(index);
             String name = "scenery/fluff/cars_" + variant;
@@ -383,34 +380,11 @@ class BoardSceneryTest {
             var cars = layout.components().stream().filter(c -> c.asset().startsWith("scenery/vehicles/car")).toList();
             assertEquals(COUNTS.get(index).intValue(), cars.size(), variant);
             assertFalse(Files.exists(root.resolve(name + ".glb")), "No duplicate car geometry stays in the layout");
-            BufferedImage reference = ImageIO.read(new File(Configuration.hexesDir(), "fluff/cars_" + variant + ".gif"));
-            for (var car : cars) {
-                assertFalse(car.tree());
-                var data = RigidGlb.loadLods(root.resolve(car.asset() + ".glb").toFile(), root).getFirst();
-                // The row's paint replaces the shared car's paint slot, as the renderer replaces it.
-                RigidGlb.recolour(data, car.colours());
-                float[] vertices = data.meshes.getFirst().vertices;
-                float red = vertices[6], green = vertices[7], blue = vertices[8];
-                if (Math.max(red, Math.max(green, blue)) - Math.min(red, Math.min(green, blue)) > .01f) { continue; }
-                neutralCars++;
-                int bodyPixels = 0;
-                double angle = Math.toRadians(car.rotation());
-                for (int x = -1; x <= 1; x++) for (int y = -2; y <= 2; y++) {
-                    int px = Math.round(42 + car.x() + (float) (x * Math.cos(angle) - y * Math.sin(angle)));
-                    int py = Math.round(36 - car.y() - (float) (x * Math.sin(angle) + y * Math.cos(angle)));
-                    int pixel = reference.getRGB(px, py);
-                    int r = pixel >> 16 & 255, g = pixel >> 8 & 255, b = pixel & 255;
-                    if ((pixel >>> 24) > 128 && Math.min(r, Math.min(g, b)) > 45
-                          && Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b)) < 5) { bodyPixels++; }
-                }
-                assertTrue(bodyPixels >= 7, "Neutral car must overlap its body, not blue-gray curb paint: "
-                      + variant + " at " + car.x() + "," + car.y() + " / " + bodyPixels);
-            }
+            assertTrue(cars.stream().noneMatch(car -> car.tree()), variant);
             var coords = new Coords(2, 2);
             assertEquals(layout.chosen(coords, BoardTreeDistribution.PARK, false), layout.chosen(coords, BoardTreeDistribution.PARK, true),
                   "The tree distribution cannot randomize parked cars");
         }
-        assertEquals(16, neutralCars);
         // The road-free 2b/3b sprites are 7/8 without the lane.
         assertEquals(objects("scenery/fluff/cars_7"), objects("scenery/fluff/cars_2b"));
         assertEquals(objects("scenery/fluff/cars_8"), objects("scenery/fluff/cars_3b"));

@@ -100,10 +100,6 @@ public class CreateImageAtlases {
 
     void scanDirectory(File file) {
         if (file.isDirectory()) {
-            // Ignore certain directories
-            if (file.toString().contains("largeTextures")) {
-                return;
-            }
             processDirectory(file);
 
             File[] files = file.listFiles();
@@ -241,9 +237,6 @@ public class CreateImageAtlases {
 
         atlasCreator.imageDirPath = Configuration.unitImagesDir().toPath();
         atlasCreator.scanDirectory(Configuration.unitImagesDir());
-
-        atlasCreator.imageDirPath = Configuration.hexesDir().toPath();
-        atlasCreator.scanDirectory(Configuration.hexesDir());
 
         atlasCreator.writeImgFileToAtlasMap();
 

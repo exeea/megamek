@@ -238,12 +238,12 @@ Use the feature guides for algorithms, asset contracts and coupled changes.
 | Code | What it does |
 | --- | --- |
 | `boardview/BoardClientState` | Owns client presentation state shared by renderers: tactical state (the game's tactical capture pass), annotations, focus and client integration. |
-| `boardview/BoardArtwork` | Paints the Classic art from the Classic tileset's resolved layers (`TilesetScenery`) and maps selected tileset art to native assets; also serves printable board output. |
+| `boardview/BoardArtwork` | Paints the Classic art from the Classic tileset's resolved layers (`TilesetScenery`) and maps selected tileset art to native assets. |
 | `common/board/BoardModelIds` | The board models' stable ids for saved boards (`models/board/uids.json`, opaque id → path): a `.board2` stores a model's path and id and loads it by its id. |
 | `common/board/BoardSceneryLayouts` | The one legacy conversion (`convert`, image-free, run where a board is loaded: `BoardFile.loadSheet`, old saves, previews, the editor), the post-combine seam pass (`joinSheets`), the one statement of what is taken (`takenTokens`: objects, a design or nothing, for every legacy art token), the taken-token strip (`withoutTakenTokens`) and the editor's stamps. |
-| `common/board/TilesetMatcher`, `TilesetScenery` | Text-only tileset matching shared by the 2D tileset and the 3D artwork (the Classic tileset, `data/models/board/classic/tileset`, whose entries name a Classic image or a 3D key: `TilesetMatcher.image`); the one "taken" predicate (`TilesetScenery.Layer.taken`); designed layers in tileset order (`appearanceLayers`). |
+| `common/board/TilesetMatcher`, `TilesetScenery` | Text-only tileset matching (the Classic tileset, `data/models/board/classic/tileset`, whose entries name a Classic image or a 3D key: `TilesetMatcher.image`); the one "taken" predicate (`TilesetScenery.Layer.taken`); designed layers in tileset order (`appearanceLayers`). |
 | `common/board/RailRoute` | Terrain-backed ground/deck rail and maglev, the shared writer, gentle pieces, junction layouts and buffer stops. Layer-aware joins and corridor courses serve both rendering and editor snapping/riders; road and rail logic never reads stored route objects. |
-| `tileset/HexTileset` | The 2D tileset's images; the game's (with a game) matches a hex's designs as the tokens they stand for (`BoardEditorBlueprint.artwork`). |
+| `tileset/HexTileset` | A tileset's images by hex, over the matching of `TilesetMatcher`. |
 | `common/board/BridgeSpan` | The span unit of bridges and the one bridge-type decode the conversion stores. |
 | `boardview/BoardTactical`, `BoardGlyphContext`, `UnitAnnotations` | Carry client-derived tactical shapes and annotation content into renderer-specific presentation. |
 | `clientGUI/MapMenu`, `panels/phaseDisplay/*` | Own real contextual commands, orders and phase-specific availability. |

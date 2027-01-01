@@ -5,25 +5,22 @@ import static megamek.client.ui.tileset.HexTileset.HEX_H;
 import static megamek.client.ui.tileset.HexTileset.HEX_W;
 
 import java.awt.AlphaComposite;
-import java.awt.Color;
 import java.awt.Composite;
 import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.Point;
 import java.awt.image.BufferedImage;
+import java.io.File;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 
 import megamek.MMConstants;
-import megamek.client.ui.clientGUI.GUIPreferences;
 import megamek.client.ui.clientGUI.boardview.gpu.BoardSurfaceBlend;
 import megamek.client.ui.tileset.HexTileset;
-import megamek.client.ui.tileset.TilesetManager;
 import megamek.client.ui.util.UIUtil;
 import megamek.common.Hex;
 import megamek.common.board.Board;
@@ -36,6 +33,7 @@ import megamek.common.board.TilesetScenery;
 import megamek.common.board.TilesetScenery.Scenery;
 import megamek.common.units.Terrain;
 import megamek.common.units.Terrains;
+import megamek.common.util.ImageUtil;
 
 /** EDT-owned artwork composition. Game and map sources share this service; it never constructs a view. */
 public final class BoardArtwork implements AutoCloseable {
@@ -56,64 +54,10 @@ public final class BoardArtwork implements AutoCloseable {
     private HexTileset gpuTileset;
     /** Its ground art as each level shows it. */
     private TilesetLevels levels;
+    /** An opaque hex that cuts art larger than a hex to the exact hex shape; below the tileset's root. */
+    private static final String HEX_MASK = "terrain/hex-mask.png";
     private Image hexMask;
     private static final Font LABEL_FONT = new Font(MMConstants.FONT_SANS_SERIF, Font.PLAIN, 10);
-
-    /** Printable whole-board image, independent of either viewport, its zoom, or a running renderer. */
-    public static BufferedImage printable(Board board, TilesetManager tileset,
-          Function<Coords, BufferedImage> overlay) {
-        int width = board.getWidth() * HEX_W * 3 / 4 + HEX_W / 4;
-        int height = board.getHeight() * HEX_H + HEX_H / 2;
-        var result = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
-        var tile = new BufferedImage(HEX_W, HEX_H, BufferedImage.TYPE_INT_ARGB);
-        var graphics = result.createGraphics();
-        var local = tile.createGraphics();
-        try {
-            UIUtil.setHighQualityRendering(graphics);
-            UIUtil.setHighQualityRendering(local);
-            // The paper around the staggered board edge, as the 3D print has.
-            graphics.setColor(Color.WHITE);
-            graphics.fillRect(0, 0, width, height);
-            for (int y = 0; y < board.getHeight(); y++) {
-                for (int parity = 0; parity < 2; parity++) {
-                    for (int x = parity; x < board.getWidth(); x += 2) {
-                        Coords coords = new Coords(x, y);
-                        Hex hex = board.getHex(coords);
-                        local.setComposite(AlphaComposite.Clear);
-                        local.fillRect(0, 0, HEX_W, HEX_H);
-                        local.setComposite(AlphaComposite.SrcOver);
-                        Image base = tileset.baseFor(hex);
-                        drawBaseTerrain(hex, local, base, base, tileset.getHexMask(), 1);
-                        for (Image image : tileset.supersFor(hex)) { local.drawImage(image, 0, 0, null); }
-                        for (Image image : tileset.orthographicFor(hex)) { local.drawImage(image, 0, 0, null); }
-                        if (GUIPreferences.getInstance().getLevelHighlight()) {
-                            var outline = HexDrawUtilities.rasterHex();
-                            int[] starts = {0, 1, 3, 4, 5, 7};
-                            local.setColor(Color.BLACK);
-                            for (int direction = 0; direction < 6; direction++) {
-                                if (HexDrawUtilities.hasElevationBorder(board, coords, direction)) {
-                                    int start = starts[direction], end = (start + 1) % outline.npoints;
-                                    local.drawLine(outline.xpoints[start], outline.ypoints[start],
-                                          outline.xpoints[end], outline.ypoints[end]);
-                                }
-                            }
-                        }
-                        local.drawImage(overlay.apply(coords), 0, 0, HEX_W, HEX_H, null);
-                        // Coordinates and hex types whatever the views show, printed black on a white outline.
-                        BoardHexText.draw(local, new Point(), HEX_W,
-                              BoardHexText.capture(coords, hex, board, 1, LABEL_FONT, LABEL_FONT, true, true, true),
-                              true);
-                        Point position = largeTileLocation(x, y, 1);
-                        graphics.drawImage(tile, position.x, position.y, null);
-                    }
-                }
-            }
-            return result;
-        } finally {
-            local.dispose();
-            graphics.dispose();
-        }
-    }
 
     public BoardArtwork() {
         install(TilesetScenery.tileset());
@@ -171,7 +115,9 @@ public final class BoardArtwork implements AutoCloseable {
     }
 
     private Image mask() {
-        if (hexMask == null) { hexMask = TilesetManager.loadHexMask(); }
+        if (hexMask == null) {
+            hexMask = ImageUtil.loadImageFromFile(new File(TilesetScenery.tileset().root(), HEX_MASK).toString());
+        }
         return hexMask;
     }
 
@@ -280,7 +226,7 @@ public final class BoardArtwork implements AutoCloseable {
                 UIUtil.setHighQualityRendering(graphics);
                 for (var layer : resolved.layers()) {
                     // Native geometry, placed decals and terrain sprites own these layers; none is ground paint.
-                    if (layer.kind() == TilesetScenery.Kind.QUAY || layer.kind() == TilesetScenery.Kind.MODEL
+                    if (layer.kind() == TilesetScenery.Kind.MODEL
                           || layer.kind() == TilesetScenery.Kind.PAINT
                                 && !layer.terrains().contains(Terrains.GROUND_FLUFF)) {
                         placedSources.add(layer.file());

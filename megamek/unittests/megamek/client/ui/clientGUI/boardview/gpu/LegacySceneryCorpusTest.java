@@ -349,7 +349,7 @@ class LegacySceneryCorpusTest {
         var nonBuildingDesigns = new TreeMap<>(designs);
         List.of("building/lunar-habitat", "building/glass-dome", "building/biodome").forEach(nonBuildingDesigns::remove);
         assertEquals(new TreeMap<>(Map.ofEntries(Map.entry("footprint/square", 26_963), Map.entry("ground/blend/*", 6_955),
-              Map.entry("ground/quay-*", 74), Map.entry("road/horizontal", 1_840), Map.entry("road/legacy-dirt", 64),
+              Map.entry("road/horizontal", 1_840), Map.entry("road/legacy-dirt", 64),
               Map.entry("road/rounded", 19_767), Map.entry("rough/felled-trees", 970), Map.entry("rough/obstacles", 1_315),
               Map.entry("woods/container-yard/quay-crane", 217), Map.entry("woods/container-yard/quay-crane-mirrored", 236),
               Map.entry("woods/container-yard/rows", 3_847), Map.entry("woods/orchard", 4_298))), nonBuildingDesigns);
@@ -420,7 +420,6 @@ class LegacySceneryCorpusTest {
 
     /** A design's family */
     private static String designFamily(String variant) {
-        if (variant.startsWith("ground/quay-")) { return "ground/quay-*"; }
         return variant.startsWith("ground/blend/") ? "ground/blend/*" : variant;
     }
 

@@ -1,9 +1,9 @@
 /* Copyright (C) 2026 The MegaMek Team. SPDX-License-Identifier: GPL-3.0-or-later */
 package megamek.client.ui.clientGUI.boardview.gpu;
 
-import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
@@ -17,12 +17,12 @@ import megamek.client.lobby.LobbyGameMaster.Ballot;
 import megamek.client.lobby.LobbyGameMaster.Choice;
 import megamek.client.lobby.MapNoteForm;
 import megamek.client.ui.Messages;
+import megamek.client.ui.boardeditor.BoardEditorSession;
 import megamek.client.ui.design.DesignTokens;
 import megamek.client.ui.toolkit.UiButton;
 import megamek.client.ui.toolkit.UiChoice;
 import megamek.client.ui.toolkit.UiDialog;
 import megamek.client.ui.toolkit.UiKit;
-import megamek.client.ui.toolkit.UiPixels;
 import megamek.client.ui.toolkit.UiSelect;
 import megamek.client.ui.toolkit.UiStepper;
 import megamek.client.ui.toolkit.UiTextField;
@@ -33,9 +33,6 @@ import megamek.client.ui.widgets.Image;
 import megamek.client.ui.widgets.Label;
 import megamek.client.ui.widgets.Scaling;
 import megamek.client.ui.widgets.Table;
-import megamek.client.ui.widgets.Texture;
-import megamek.client.ui.widgets.TextureRegionDrawable;
-import megamek.common.Hex;
 import megamek.common.Player;
 import megamek.common.SpecialHexDisplay;
 import megamek.common.enums.BasementType;
@@ -60,12 +57,6 @@ final class LobbyGameMasterViews {
         void vote(boolean yes);
 
         void withdraw();
-    }
-
-    /** Draws a building as the tileset would, handing the picture, or null for none, back on the GPU thread. */
-    @FunctionalInterface
-    interface BuildingPicture {
-        void draw(Hex building, Consumer<BufferedImage> drawn);
     }
 
     private LobbyGameMasterViews() {
@@ -419,22 +410,14 @@ final class LobbyGameMasterViews {
      * hex held before a Game Master first changed it. Apply, Remove and Restore send and close; a building in water
      * is refused with an alert, leaving the card open.
      *
-     * @param alert   shows a message over the card
-     * @param picture draws the building as the tileset would
-     * @return what gives the card's picture back once it has closed
+     * @param alert    shows a message over the card
+     * @param renderer draws the building as the 3D board does
+     * @return what gives the card's pictures back once it has closed
      */
     static Runnable building(UiKit kit, UiDialog dialog, BuildingEditForm form, LobbyPromptViews.Edt edt,
-          Confirm alert, BuildingPicture picture, Runnable close) {
+          Confirm alert, GpuEditorPreviews renderer, Runnable close) {
         Table body = dialog.body();
         body.top().left().defaults().left().growX();
-        Texture[] shown = new Texture[1];
-        Runnable dispose = () -> {
-            if (shown[0] != null) {
-                shown[0].dispose();
-                shown[0] = null;
-            }
-        };
-
         UiSelect structure = kit.tokenSelect(true, BuildingEditForm.structureNames().toArray(String[]::new));
         structure.setName("building-structure");
         structure.select(form.fuelTank() ? 1 : 0);
@@ -476,7 +459,6 @@ final class LobbyGameMasterViews {
               form::armor, validate);
         UiStepper height = kit.stepper(form.height(), 1, BuildingEditForm.MAX_HEIGHT);
         height.setName("building-height");
-        UiKit.onChange(height, () -> form.height(height.value()));
         UiTextField magnitude = number(kit, "building-magnitude", form.magnitude(),
               BuildingEditForm.SMALLEST_USEFUL_MAGNITUDE, () -> BuildingEditForm.MAX_MAGNITUDE, form::magnitude,
               validate);
@@ -485,13 +467,17 @@ final class LobbyGameMasterViews {
         numbers.add(armor);
         numbers.add(magnitude);
 
-        Table fluffRow = new Table();
-        Image preview = new Image();
+        GpuEditorTerrainPreviews pictures = new GpuEditorTerrainPreviews();
+        Image preview = new Image() {
+            @Override
+            public void act(float delta) {
+                super.act(delta);
+                pictures.update(renderer, Map.of());
+            }
+        };
         preview.setScaling(Scaling.FIT);
         preview.setName("building-preview");
-        Label noPreview = kit.typeLabel(Messages.getString("BuildingEditDialog.fluffPreview.none"), "small",
-              "text.muted");
-        Table previewCell = new Table();
+        Runnable drawPreview = () -> pictures.add(BoardEditorSession.hexStamp("building", form.buildingAsHex()), preview);
 
         Table structureSection = section(kit, "BuildingEditDialog.section.structure");
         structureSection.add(kit.formField(label("BuildingEditDialog.structure"), structure)).row();
@@ -509,9 +495,9 @@ final class LobbyGameMasterViews {
         body.add(condition).padTop(space("md")).row();
 
         Table appearance = section(kit, "BuildingEditDialog.section.appearance");
-        appearance.add(kit.formField(label("BuildingEditDialog.fluffImage"), fluffRow)).row();
-        appearance.add(kit.formField(label("BuildingEditDialog.fluffPreview"), previewCell)).padTop(space("sm"))
-              .row();
+        Table previewCell = new Table();
+        previewCell.add(preview).size(GpuEditorTerrainPreviews.WIDTH, GpuEditorTerrainPreviews.HEIGHT).expandX().left();
+        appearance.add(kit.formField(label("BuildingEditDialog.preview"), previewCell)).row();
         Table explosion = section(kit, "BuildingEditDialog.section.explosion");
         explosion.add(kit.formField(label("BuildingEditDialog.magnitude"), magnitude)).row();
         explosion.add(kit.formField(label("BuildingEditDialog.magnitudeEffect"), effect)).padTop(space("sm")).row();
@@ -522,40 +508,6 @@ final class LobbyGameMasterViews {
         original.setName("building-original");
         body.add(original).padTop(space("md")).row();
 
-        Runnable[] drawPreview = new Runnable[1];
-        drawPreview[0] = () -> picture.draw(form.buildingAsHex(form.fluffImage()), image -> {
-            if (!dialog.isOpen()) {
-                return;
-            }
-            dispose.run();
-            previewCell.clearChildren();
-            if (image == null) {
-                previewCell.add(noPreview).left();
-            } else {
-                shown[0] = UiPixels.rgba(image, Texture.Filter.LINEAR);
-                preview.setDrawable(new TextureRegionDrawable(shown[0]));
-                previewCell.add(preview).size(image.getWidth(), image.getHeight()).left();
-            }
-        });
-        Runnable fillFluff = () -> {
-            fluffRow.clearChildren();
-            List<Integer> levels = form.fluffLevels();
-            String[] names = new String[levels.size() + 1];
-            names[0] = BuildingEditForm.fluffName(0);
-            for (int index = 0; index < levels.size(); index++) {
-                names[index + 1] = BuildingEditForm.fluffName(levels.get(index));
-            }
-            UiSelect fluff = kit.tokenSelect(true, names);
-            fluff.setName("building-fluff");
-            fluff.select(Math.max(0, levels.indexOf(form.fluffImage()) + 1));
-            UiKit.onChange(fluff, () -> {
-                int chosen = fluff.getSelectedIndex();
-                form.fluffImage(chosen == 0 ? 0 : levels.get(chosen - 1));
-                drawPreview[0].run();
-            });
-            fluffRow.add(fluff).growX();
-            drawPreview[0].run();
-        };
         Runnable refresh = () -> {
             boolean tank = form.fuelTank();
             type.setDisabled(tank);
@@ -568,12 +520,16 @@ final class LobbyGameMasterViews {
             constructionFactor.status(UiTextField.Status.NONE);
             validate.run();
             if (!tank) {
-                fillFluff.run();
+                drawPreview.run();
             }
         };
         UiKit.onChange(structure, () -> {
             form.fuelTank(structure.getSelectedIndex() == 1);
             refresh.run();
+        });
+        UiKit.onChange(height, () -> {
+            form.height(height.value());
+            drawPreview.run();
         });
         UiKit.onChange(type, () -> {
             form.type(types.get(type.getSelectedIndex()));
@@ -581,11 +537,11 @@ final class LobbyGameMasterViews {
         });
         UiKit.onChange(buildingClass, () -> {
             form.buildingClass(buildingClass.getSelectedIndex());
-            fillFluff.run();
+            drawPreview.run();
         });
         UiKit.onChange(basement, () -> {
             form.basement(basements[basement.getSelectedIndex()]);
-            fillFluff.run();
+            drawPreview.run();
         });
 
         apply[0] = dialog.primary(Messages.getString("BuildingEditDialog.apply"), () -> {
@@ -614,7 +570,7 @@ final class LobbyGameMasterViews {
         tip(kit, restore, "BuildingEditDialog.restore.tooltip");
         dialog.cancelButton(Messages.getString("HexEditDialog.close")).setName("building-close");
         refresh.run();
-        return dispose;
+        return pictures::clear;
     }
 
     private static Table section(UiKit kit, String key) {

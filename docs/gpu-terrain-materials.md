@@ -135,9 +135,8 @@ faces cannot overlap and flicker. Where sloping water rises above that rim,
 The covered portion keeps the same concrete finish as the panel below it. Paved
 channels carry their full width down a grade so the bed stays deep across the
 shared edge, including the spillway between 2721 and 2620 on `A Dam'd Shame`.
-Both GPU views omit the legacy `quay_fluff` sprites (`fluff:100`, used by
-`Templates/SeaPort.board`). Projecting those painted walls onto the seabed leaves pale
-wedges outside the actual quay. Tactical columns and water use the same fitted corners.
+The old painted quay walls (`fluff:100`, used by `Templates/SeaPort.board`) are ignored.
+Tactical columns and water use the same fitted corners.
 
 Natural tops stay exactly at their board level. An ordinary flat hex, including map
 edges, uses six triangles at every detail level. Cliffs use twelve

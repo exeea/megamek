@@ -1757,7 +1757,7 @@ public final class GpuLobbyWindow {
         try {
             form = new RandomMapForm(MapSettings.getInstance(mapSettings()), gui.getClient()::sendMapSettings);
             form.advanced(GUIPreferences.getInstance().getBoolean(GUIPreferences.RND_MAP_ADVANCED));
-            themes = new ArrayList<>(gui.getTilesetManager().getThemes());
+            themes = BoardArtwork.themes();
         } catch (RuntimeException failure) {
             LOGGER.error(failure, "The lobby could not read the random map settings");
             return;

@@ -282,38 +282,9 @@ From Sarna.net. A GNU FDL 1.2 Wiki, text compared to original TRO text for direc
 
 # Icons and Images
 
-- FatCow (http://www.fatcow.com), licensed under CC Attribution (http://creativecommons.org/licenses/by/3.0/)
-    - data/images/hexes/note.png (modified for formatting, from http://www.iconspedia.com/icon/note-icon-21517.html)
-      Wikimedia Commons, licensed under CC Attribution-Share Alike 2.5
-      Generic (http://creativecommons.org/licenses/by-sa/2.5/deed.en)
+- Wikimedia Commons, licensed under CC Attribution-Share Alike 2.5
+  Generic (http://creativecommons.org/licenses/by-sa/2.5/deed.en)
     - data/images/widgets/hyades.jpg UI Materials licensed from EVILSYSTEM (http://www.evilsystem.eu/terms/).
-
-- BigField (https://www.flickr.com/photos/wheatfields/557982013) Attribution-NonCommercial-ShareAlike 2.0 Generic (CC
-  BY-NC-SA 2.0)
-    - data/images/hexes/largeTextures/BigField.jpg Applied gimp make seamless filter, arrayed image into 4x4 tiles then
-      shrunk to 800x600.
-- BigMagma (https://sftextures.com/2015/05/27/lava-texture-with-small-red-stones/) Attribution-ShareAlike 4.0
-  International License - data/images/hexes/largeTextures/BigMagma.jpg
-- BigMud (https://commons.wikimedia.org/wiki/File:Mud_closeup.jpg) Creative Commons Attribution-Share Alike 3.0 Unported
-  license. - data/images/hexes/largeTextures/BigMud.jpg
-- BigSnow (https://pixabay.com/en/snow-texture-winter-background-1186174/) Creative Commons CC0 -
-  data/images/hexes/largeTextures/BigSnow.jpg
-- BigSpace (https://www.flickr.com/photos/mvannorden/8275081235) Creative Commons Attribution 2.0 Generic (CC BY
-  2.0) https://creativecommons.org/licenses/by/2.0/ - Pixilated the image by three pixels then applied the Gimp "make
-  seamless" map function for tiling, sized to 800x600 - data/images/hexes/largeTextures/BigSpace.jpg
-- textureLunar (https://commons.wikimedia.org/wiki/File:M115693540_Jenner.png) This file is in the public domain in the
-  United States because it was solely created by NASA. NASA copyright policy states that "NASA material is not protected
-  by copyright unless noted." (See Template:PD-USGov, NASA copyright policy page or JPL Image Use Policy.) -
-  data/images/hexes/largeTextures/textureLunar.jpg
-- textureVolcano (https://pixabay.com/en/rock-pumus-volcanic-rock-1044181/) Creative Commons CC0 -
-  data/images/hexes/largeTextures/textureVolcano.jpg
-- BigGrass (https://www.flickr.com/photos/99624358@N00/4290929736) Creative Commons Attribution 2.0 Generic (CC BY
-  2.0) https://creativecommons.org/licenses/by/2.0/ Applied the make seamless map function for tiling, arranged four of
-  the images together then shrank to 800x600. - data/images/hexes/largeTextures/BigGrass.jpg
-- BigWater (https://www.flickr.com/photos/g_kat26/4063560162) Creative Commons Attribution 2.0 Generic (CC BY
-  2.0) https://creativecommons.org/licenses/by/2.0/ Copied image three times and arranged into a 1600x1200 image,
-  pixelated by 3 px, applied the make seamless map function, and then shrank to 800x600 adjusting brightness and
-  contrast for depths. - data/images/hexes/largeTextures/BigWater.jpg
 
 ## Megamek Portrait Pack
 

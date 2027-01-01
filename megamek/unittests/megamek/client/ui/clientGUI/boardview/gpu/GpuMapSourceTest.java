@@ -243,14 +243,15 @@ class GpuMapSourceTest {
                 AtomicInteger completions = new AtomicInteger();
                 try (var source = new GpuMapSource(game, null, editor)) {
                     boolean dirty = editor != null && editor.dirty();
+                    String print = editor == null ? "fileBoardPrint" : "fileBoardSaveAsImage";
                     var displayed = source.takeFrame().scene();
-                    assertTrue(command(source, "fileBoardPrint").enabled());
+                    assertTrue(command(source, print).enabled());
                     Path target = temporary.resolve("print.jpg");
                     source.requestPrint(target, () -> {
                         assertTrue(SwingUtilities.isEventDispatchThread());
                         completions.incrementAndGet();
                     }, failure -> { throw new AssertionError(failure); });
-                    assertFalse(command(source, "fileBoardPrint").enabled());
+                    assertFalse(command(source, print).enabled());
                     var request = source.takePrintRequest();
                     assertNotNull(request);
                     assertEquals(target, request.target(), "The render thread writes the chosen file");
@@ -280,7 +281,7 @@ class GpuMapSourceTest {
                     assertNull(source.takePrintRequest(), "Only one print runs at a time");
                     request.completed().run();
                     assertEquals(1, completions.get());
-                    assertTrue(command(source, "fileBoardPrint").enabled());
+                    assertTrue(command(source, print).enabled());
                     source.requestPrint(target, completions::incrementAndGet, failure -> { throw new AssertionError(failure); });
                     var cancelled = source.takePrintRequest();
                     source.close();
@@ -446,6 +447,7 @@ class GpuMapSourceTest {
             try (var source = new GpuMapSource(game, null, editor)) {
                 var ids = source.takeFrame().globalCommands().stream().map(BoardScene.Command::id).toList();
                 assertEquals(editing, ids.contains("fileBoardSaveAsImage"));
+                assertEquals(!editing, ids.contains("fileBoardPrint"), "The editor's one image command is Save As Image");
                 assertEquals(editing, ids.contains("boardSourceFile"));
                 var view = source.takeFrame().globalCommands().stream().filter(command -> command.id().equals("view"))
                       .flatMap(command -> command.children().stream()).map(BoardScene.Command::id).toList();

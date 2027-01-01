@@ -25,8 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.awt.Container;
@@ -57,7 +55,6 @@ import megamek.client.ui.dialogs.phaseDisplay.BuildingFacingDialog;
 import megamek.client.ui.dialogs.phaseDisplay.CalledBlowDialog;
 import megamek.client.ui.dialogs.phaseDisplay.SuicideImplantsDialog;
 import megamek.client.ui.enums.DialogResult;
-import megamek.client.ui.tileset.TilesetManager;
 import megamek.common.loaders.MekFileParser;
 import megamek.common.units.Entity;
 import megamek.common.units.Infantry;
@@ -334,9 +331,6 @@ class GpuImplantBlowFacingRoutingTest {
             ((JLabel) invocation.getArgument(0)).setIcon(new ImageIcon(picture));
             return null;
         }).when(gui).loadPreviewImage(any(), any());
-        TilesetManager tiles = mock(TilesetManager.class);
-        when(tiles.baseFor(any())).thenReturn(picture);
-        doReturn(tiles).when(gui).getTilesetManager();
         return gui;
     }
 

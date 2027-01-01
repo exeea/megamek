@@ -46,7 +46,6 @@ import javax.swing.JRadioButton;
 import javax.swing.SwingConstants;
 
 import megamek.client.ui.clientGUI.ClientGUI;
-import megamek.common.Hex;
 import megamek.common.units.Entity;
 
 /**
@@ -58,7 +57,7 @@ public class FacingPickerPanel extends JPanel {
     @Serial
     private static final long serialVersionUID = 6421838219703351744L;
 
-    /** The hex-shaped preview is drawn at the size of one map hex. */
+    /** The size of a unit image: one map hex. */
     private static final int PREVIEW_WIDTH = 84;
     private static final int PREVIEW_HEIGHT = 72;
     private static final double DEGREES_PER_FACING = 60.0;
@@ -66,7 +65,7 @@ public class FacingPickerPanel extends JPanel {
     /**
      * @param facings      the six radio buttons, in facing order 0 to 5, already grouped, selected and enabled by the
      *                     caller
-     * @param centreImage  the picture shown in the middle, normally {@link #previewOnHex(ClientGUI, Entity, int)}
+     * @param centreImage  the picture shown in the middle, normally {@link #preview(ClientGUI, Entity, int)}
      */
     public FacingPickerPanel(List<JRadioButton> facings, Image centreImage) {
         super(new BorderLayout());
@@ -93,26 +92,24 @@ public class FacingPickerPanel extends JPanel {
     }
 
     /**
-     * The unit's preview picture drawn on a map hex, turned to the given facing so the six choices line up with what
-     * the player sees on the board.
+     * The unit's preview picture, turned to the given facing so the six choices line up with what the player sees on
+     * the board.
      *
-     * @param clientgui the client GUI that supplies the unit and hex images
+     * @param clientgui the client GUI that supplies the unit image
      * @param unit      the unit to draw
      * @param facing    the facing to turn the picture to; {@code 0} leaves it pointing north
      *
-     * @return the composed picture
+     * @return the turned picture
      */
-    public static Image previewOnHex(ClientGUI clientgui, Entity unit, int facing) {
+    public static Image preview(ClientGUI clientgui, Entity unit, int facing) {
         JLabel loader = new JLabel();
         clientgui.loadPreviewImage(loader, unit);
         Image unitImage = ((ImageIcon) loader.getIcon()).getImage();
-        Image hexImage = clientgui.getTilesetManager().baseFor(new Hex());
-        BufferedImage composed = new BufferedImage(PREVIEW_WIDTH, PREVIEW_HEIGHT, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D graphics = composed.createGraphics();
-        graphics.drawImage(hexImage, 0, 0, null);
+        BufferedImage turned = new BufferedImage(PREVIEW_WIDTH, PREVIEW_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = turned.createGraphics();
         graphics.rotate(Math.toRadians(facing * DEGREES_PER_FACING), PREVIEW_WIDTH / 2.0, PREVIEW_HEIGHT / 2.0);
         graphics.drawImage(unitImage, 0, 0, null);
         graphics.dispose();
-        return composed;
+        return turned;
     }
 }

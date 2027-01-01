@@ -20,14 +20,15 @@ import javax.swing.SwingUtilities;
 
 import megamek.client.ui.clientGUI.boardview.BoardArtwork;
 import megamek.client.ui.tileset.HexTileset;
-import megamek.client.ui.tileset.TilesetManager;
 import megamek.common.Configuration;
 import megamek.common.Hex;
 import megamek.common.board.Board;
 import megamek.common.board.BoardSceneryLayouts;
 import megamek.common.board.Coords;
+import megamek.common.board.TilesetScenery;
 import megamek.common.game.Game;
 import megamek.common.units.Terrains;
+import megamek.common.util.ImageUtil;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -176,7 +177,8 @@ class BoardGroundCaptureTest {
         var graphics = image.createGraphics();
         try {
             var base = tileset.getBase(hex);
-            BoardArtwork.drawBaseTerrain(hex, graphics, base, base, TilesetManager.loadHexMask(), 1);
+            BoardArtwork.drawBaseTerrain(hex, graphics, base, base, ImageUtil.loadImageFromFile(
+                  new File(TilesetScenery.tileset().root(), "terrain/hex-mask.png").toString()), 1);
             for (var overlay : tileset.getSupers(hex)) { graphics.drawImage(overlay, 0, 0, null); }
             for (var overlay : tileset.getOrthographic(hex)) { graphics.drawImage(overlay, 0, 0, null); }
         } finally { graphics.dispose(); }

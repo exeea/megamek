@@ -10,11 +10,13 @@ import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import megamek.client.ui.dialogs.GameMasterEditMemory;
 import megamek.common.Hex;
 import megamek.common.board.BuildingEditSpec;
 import megamek.common.board.Coords;
+import megamek.common.board.HexAppearance;
 import megamek.common.enums.BuildingType;
 import megamek.common.units.IBuilding;
 import megamek.common.units.Terrain;
@@ -28,18 +30,7 @@ class BuildingEditFormTest {
     private static final int BOARD = 0;
 
     private final List<BuildingEditSpec> sent = new ArrayList<>();
-    private List<Integer> fluff = List.of();
-    private final BuildingEditForm.Host host = new BuildingEditForm.Host() {
-        @Override
-        public void sendBuildingEdit(BuildingEditSpec spec) {
-            sent.add(spec);
-        }
-
-        @Override
-        public List<Integer> fluffLevels(Hex building) {
-            return fluff;
-        }
-    };
+    private final BuildingEditForm.Host host = sent::add;
 
     @AfterEach
     void forgetTheHex() {
@@ -134,15 +125,19 @@ class BuildingEditFormTest {
     }
 
     @Test
-    void offersTheFluffImagesTheTilesetHas() {
-        fluff = List.of(2, 5);
-        BuildingEditForm form = new BuildingEditForm(HEX, BOARD, null, null, host);
+    void theBuildingOnItsOwnKeepsTheThemeAndItsDesignUntilTheTypeChanges() {
+        IBuilding building = mock(IBuilding.class);
+        when(building.getBuildingType()).thenReturn(BuildingType.MEDIUM);
+        when(building.getHeight(HEX)).thenReturn(2);
+        Hex hex = new Hex(0, "building:2;bldg_elev:2;bldg_cf:40", "snow");
+        var design = Map.of("building", new HexAppearance("building/civic", null, null, null));
+        hex.setAppearance(design);
+        BuildingEditForm form = new BuildingEditForm(HEX, BOARD, building, hex, host);
 
-        assertEquals(List.of(0, 2, 5), form.fluffLevels());
-        form.fluffImage(5);
-        assertEquals(5, form.fluffImage());
-        form.fluffImage(7);
-        assertEquals(0, form.fluffImage(), "an image the tileset lacks falls back to the ordinary one");
-        assertTrue(form.buildingAsHex(2).containsTerrain(Terrains.BLDG_FLUFF));
+        assertEquals("snow", form.buildingAsHex().getTheme());
+        assertEquals(design, form.buildingAsHex().getAppearance());
+        form.type(BuildingType.HARDENED);
+        assertEquals(BuildingType.HARDENED.getTypeValue(), form.buildingAsHex().terrainLevel(Terrains.BUILDING));
+        assertTrue(form.buildingAsHex().getAppearance().isEmpty(), "a building of another type loses the old design");
     }
 }

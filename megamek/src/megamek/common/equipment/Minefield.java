@@ -77,8 +77,6 @@ public class Minefield implements Serializable, Cloneable {
 
     public static final int MAX_DAMAGE = 30;
 
-    public static final String FILENAME_IMAGE = "minefieldsign.gif";
-
     private static final String[] names = { "Conventional", "Command-detonated", "Vibrabomb", "Active", "EMP",
                                             "Inferno", "Tripwire", "Pitfall" };
     //"Thunder", "Thunder-Inferno", "Thunder-Active",

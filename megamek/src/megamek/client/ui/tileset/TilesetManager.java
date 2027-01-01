@@ -40,23 +40,16 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import jakarta.annotation.Nullable;
 import megamek.client.ui.clientGUI.GUIPreferences;
 import megamek.client.ui.tileset.MekTileset.MekEntry;
 import megamek.common.Configuration;
-import megamek.common.Hex;
 import megamek.common.Player;
 import megamek.common.battlefieldSupport.BattlefieldSupportAsset;
-import megamek.common.equipment.Minefield;
-import megamek.common.game.Game;
-import megamek.common.game.IGame;
 import megamek.common.icons.Camouflage;
-import megamek.common.preference.ClientPreferences;
 import megamek.common.preference.IPreferenceChangeListener;
 import megamek.common.preference.PreferenceChangeEvent;
-import megamek.common.preference.PreferenceManager;
 import megamek.common.units.Dropship;
 import megamek.common.units.Entity;
 import megamek.common.units.Mek;
@@ -67,7 +60,7 @@ import megamek.common.util.fileUtils.MegaMekFile;
 import megamek.logging.MMLogger;
 
 /**
- * Handles loading and manipulating images from both the mek tileset and the terrain tileset.
+ * Handles loading and manipulating the unit images: the mek tileset and the wrecks.
  *
  * @author Ben
  */
@@ -82,24 +75,6 @@ public class TilesetManager implements IPreferenceChangeListener {
 
     private static final int MAX_NUM_DECALS = 10;
 
-    public static final String FILENAME_DEFAULT_HEX_SET = "defaulthexset.txt";
-
-    private static final String FILENAME_HEX_MASK = new File("transparent", "HexMask.png").toString();
-    private static final String FILENAME_ARTILLERY_AUTO_HIT_IMAGE = "artyauto.gif";
-    private static final String FILENAME_ARTILLERY_ADJUSTED_IMAGE = "artyadj.gif";
-    private static final String FILENAME_ARTILLERY_INCOMING_IMAGE = "artyinc.gif";
-    public static final String FILENAME_ORBITAL_BOMBARDMENT_INCOMING_IMAGE = "artyinc.gif";
-
-    public static final int ARTILLERY_AUTO_HIT = 0;
-    public static final int ARTILLERY_ADJUSTED = 1;
-    public static final int ARTILLERY_INCOMING = 2;
-
-    // component to load images to
-    private final IGame game;
-
-    // keep tracking of loading images
-    private boolean started = false;
-
     // mek images
     private MekTileset wreckTileset = new MekTileset(new MegaMekFile(Configuration.unitImagesDir(),
           DIR_NAME_WRECKS).getFile());
@@ -108,65 +83,23 @@ public class TilesetManager implements IPreferenceChangeListener {
     private final Map<String, Image> wreckageDecals = new HashMap<>();
     private final Map<String, Integer> wreckageDecalCount;
 
-    // hex images
-    private HexTileset hexTileset;
-
-    private Image minefieldSign;
-
-    /** An opaque hex shape used to limit draw operations to the exact hex shape. */
-    private Image hexMask;
-
-    private Image artilleryAutoHit;
-    private Image artilleryAdjusted;
-    private Image artilleryIncoming;
-    private Image orbitalBombardmentIncoming;
-
     /** Creates new TilesetManager. */
-    public TilesetManager(IGame game) throws IOException {
-        this.game = game;
-        hexTileset = new HexTileset(game);
+    public TilesetManager() throws IOException {
         wreckageDecalCount = new HashMap<>();
         wreckageDecalCount.put(FILENAME_SUFFIX_WRECKS_ULTRALIGHT, getULightDecalCount());
         wreckageDecalCount.put(FILENAME_SUFFIX_WRECKS_ASSAULT_PLUS, getUHeavyDecalCount());
         wreckTileset.loadFromFile("wreckset.txt");
-        try {
-            hexTileset.loadFromFile(PreferenceManager.getClientPreferences().getMapTileset());
-        } catch (Exception FileNotFoundException) {
-            logger.error("Error loading tileset {} Reverting to default hexset!",
-                  PreferenceManager.getClientPreferences().getMapTileset());
-            if (new MegaMekFile(Configuration.hexesDir(), FILENAME_DEFAULT_HEX_SET).getFile().exists()) {
-                hexTileset.loadFromFile(FILENAME_DEFAULT_HEX_SET);
-            } else {
-                logger.fatal("Could not load default tileset " + FILENAME_DEFAULT_HEX_SET);
-            }
-        }
-        PreferenceManager.getClientPreferences().addPreferenceChangeListener(this);
         GUIPreferences.getInstance().addPreferenceChangeListener(this);
     }
 
     /** Release the listeners owned by this artwork service. */
     public void close() {
-        PreferenceManager.getClientPreferences().removePreferenceChangeListener(this);
         GUIPreferences.getInstance().removePreferenceChangeListener(this);
-        hexTileset.close();
     }
 
     /** React to changes in the settings. */
     @Override
     public void preferenceChange(PreferenceChangeEvent e) {
-        // A new Hex Tileset has been selected
-        if (e.getName().equals(ClientPreferences.MAP_TILESET)) {
-            HexTileset hts = new HexTileset(game);
-            try {
-                hts.loadFromFile((String) e.getNewValue());
-                hexTileset.close();
-                hexTileset = hts;
-            } catch (IOException ignored) {
-                hts.close();
-                return;
-            }
-        }
-
         // The setting to show damage decals and smoke has changed
         if (e.getName().equals(GUIPreferences.SHOW_DAMAGE_DECAL)) {
             reset();
@@ -282,118 +215,6 @@ public class TilesetManager implements IPreferenceChangeListener {
         return defaultEntry.getImage();
     }
 
-    /**
-     * Return the base image for the hex
-     */
-    public Image baseFor(Hex hex) {
-        return hexTileset.getBase(hex);
-    }
-
-    /**
-     * The levels of a decorative terrain the tileset has images for, given the structure described, so a user can be
-     * offered the pictures that exist rather than a range of numbers that mostly draw nothing.
-     *
-     * @param structure    A hex holding the structure the images are wanted for
-     * @param fluffTerrain The decorative terrain to look for
-     *
-     * @return The levels the tileset has images for, in order
-     */
-    public List<Integer> definedFluffLevels(Hex structure, int fluffTerrain) {
-        return hexTileset.definedFluffLevels(structure, fluffTerrain);
-    }
-
-    /**
-     * Return a list of superimposed images for the hex
-     */
-    public List<Image> supersFor(Hex hex) {
-        return hexTileset.getSupers(hex);
-    }
-
-    /**
-     * Return a list of orthographic images for the hex
-     */
-    public List<Image> orthographicFor(Hex hex) {
-        return hexTileset.getOrthographic(hex);
-    }
-
-    public static Image loadHexMask() {
-        return ImageUtil.loadImageFromFile(new File(Configuration.hexesDir(), FILENAME_HEX_MASK).toString());
-    }
-
-    public Image getHexMask() {
-        return hexMask;
-    }
-
-    public Set<String> getThemes() {
-        return hexTileset.getThemes();
-    }
-
-    /**
-     * @return true if we're in the process of loading some images
-     */
-    public boolean isStarted() {
-        return started;
-    }
-
-    /**
-     * @return true if we're done loading images
-     */
-    public synchronized boolean isLoaded() {
-        return started;
-    }
-
-    /**
-     * Load all the images we'll need for the game and place them in the tracker
-     */
-    public void loadNeededImages(Game game) {
-        //        Board board = game.getBoard();
-        //        // pre-match all hexes with images, load hex images
-        //        int width = board.getWidth();
-        //        int height = board.getHeight();
-        //        // We want to cache as many of the images as we can, but if we have
-        //        // more images than cache size, lets not waste time
-        //        if ((width * height) > ImageCache.MAX_SIZE) {
-        //            // Find the largest size by size square we can fit in the cache
-        //            int max_dim = (int) Math.sqrt(ImageCache.MAX_SIZE);
-        //            if (width < max_dim) {
-        //                height = ImageCache.MAX_SIZE / width;
-        //            } else if (height < max_dim) {
-        //                width = ImageCache.MAX_SIZE / height;
-        //            } else {
-        //                width = height = max_dim;
-        //            }
-        //        }
-        //        for (int y = 0; y < height; y++) {
-        //            for (int x = 0; x < width; x++) {
-        //                Hex hex = board.getHex(x, y);
-        //                loadHexImage(hex);
-        //            }
-        //        }
-
-        // load all mek images
-        for (Entity e : game.getEntitiesVector()) {
-            if (e.getSecondaryPositions().isEmpty()) {
-                loadImage(e, -1);
-            } else {
-                for (Integer secPos : e.getSecondaryPositions().keySet()) {
-                    loadImage(e, secPos);
-                }
-            }
-
-        }
-
-        minefieldSign = loadSpecificImage(Configuration.hexesDir(), Minefield.FILENAME_IMAGE);
-        hexMask = loadHexMask();
-
-        artilleryAutoHit = loadSpecificImage(Configuration.hexesDir(), FILENAME_ARTILLERY_AUTO_HIT_IMAGE);
-        artilleryAdjusted = loadSpecificImage(Configuration.hexesDir(), FILENAME_ARTILLERY_ADJUSTED_IMAGE);
-        artilleryIncoming = loadSpecificImage(Configuration.hexesDir(), FILENAME_ARTILLERY_INCOMING_IMAGE);
-        orbitalBombardmentIncoming = loadSpecificImage(Configuration.hexesDir(),
-              FILENAME_ORBITAL_BOMBARDMENT_INCOMING_IMAGE);
-
-        started = true;
-    }
-
     /** Local method. Loads and returns the image. */
     public static Image loadSpecificImage(File path, String name) {
         Image result = ImageUtil.loadImageFromFile(new MegaMekFile(path, name).toString());
@@ -412,14 +233,6 @@ public class TilesetManager implements IPreferenceChangeListener {
                 loadImage(en, MekTileset.WHOLE);
             }
         }
-    }
-
-    /**
-     * Removes the hex images from the cache.
-     *
-     */
-    public void clearHex(Hex hex) {
-        hexTileset.clearHex(hex);
     }
 
     /**
@@ -488,43 +301,24 @@ public class TilesetManager implements IPreferenceChangeListener {
               && (cached.isAssetImage() == (entity instanceof BattlefieldSupportAsset));
     }
 
-    /**
-     * Resets the started and loaded flags
-     */
+    /** Forgets the units' images. */
     public void reset() {
-        started = false;
         mekImageList.clear();
         mekImages.clear();
-        hexTileset.clearAllHexes();
     }
 
     public synchronized void reloadUnitIcons() {
         mekImages.clear();
     }
 
-    /** Reread tileset definitions and artwork after an artist edits the deployed files. */
+    /** Reread the wrecks' definitions and artwork after an artist edits the deployed files. */
     public synchronized void reloadAssets() throws IOException {
-        HexTileset replacement = new HexTileset(game);
         MekTileset wrecks = new MekTileset(new MegaMekFile(Configuration.unitImagesDir(), DIR_NAME_WRECKS).getFile());
-        try {
-            replacement.loadFromFile(PreferenceManager.getClientPreferences().getMapTileset());
-            wrecks.loadFromFile("wreckset.txt");
-        } catch (IOException | RuntimeException failure) {
-            replacement.close();
-            throw failure;
-        }
-        hexTileset.close();
-        hexTileset = replacement;
+        wrecks.loadFromFile("wreckset.txt");
         wreckTileset = wrecks;
         wreckageDecals.clear();
         wreckageDecalCount.put(FILENAME_SUFFIX_WRECKS_ULTRALIGHT, getULightDecalCount());
         wreckageDecalCount.put(FILENAME_SUFFIX_WRECKS_ASSAULT_PLUS, getUHeavyDecalCount());
-        hexMask = null;
-        minefieldSign = null;
-        artilleryAutoHit = null;
-        artilleryAdjusted = null;
-        artilleryIncoming = null;
-        orbitalBombardmentIncoming = null;
         EntityImage.reloadAssets();
         reset();
     }

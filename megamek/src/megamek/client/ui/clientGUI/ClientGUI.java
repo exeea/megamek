@@ -479,7 +479,7 @@ public class ClientGUI extends AbstractClientGUI
 
         unitDisplayState = new UnitDisplayState(this);
         try {
-            tilesetManager = new TilesetManager(client.getGame());
+            tilesetManager = new TilesetManager();
         } catch (IOException e) {
             // this is fatal
             throw new RuntimeException(e);

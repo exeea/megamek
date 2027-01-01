@@ -20900,7 +20900,6 @@ public class TWGameManager extends AbstractGameManager {
             }
 
             if (orbitalBombardment.getRadius() == SpecialHexDisplay.LARGE_EXPLOSION_IMAGE_RADIUS) {
-                String imageSignature = orbitalBombardment.getImageSignature(coord);
                 getGame().getBoard()
                       .addSpecialHexDisplay(coord,
                             new SpecialHexDisplay(SpecialHexDisplay.Type.ORBITAL_BOMBARDMENT,
@@ -20909,8 +20908,7 @@ public class TWGameManager extends AbstractGameManager {
                                   // The player should not matter, I just don't want to
                                   // cause a NullPointerError
                                   message,
-                                  SpecialHexDisplay.SHD_VISIBLE_TO_ALL,
-                                  imageSignature));
+                                  SpecialHexDisplay.SHD_VISIBLE_TO_ALL));
             } else {
                 getGame().getBoard()
                       .addSpecialHexDisplay(coord,
@@ -21036,7 +21034,6 @@ public class TWGameManager extends AbstractGameManager {
                 }
             }
 
-            String imageSignature = nuke.getImageSignature(coord);
             getGame().getBoard()
                   .addSpecialHexDisplay(coord,
                         new SpecialHexDisplay(SpecialHexDisplay.Type.NUKE_HIT,
@@ -21045,8 +21042,7 @@ public class TWGameManager extends AbstractGameManager {
                               // The player should not matter, I just don't want to
                               // cause a NullPointerError
                               Messages.getString("Nuke.exploded"),
-                              SpecialHexDisplay.SHD_VISIBLE_TO_ALL,
-                              imageSignature));
+                              SpecialHexDisplay.SHD_VISIBLE_TO_ALL));
             // Special hex displays are sent by the phase boundary; the terrain itself did not change.
         }
     }

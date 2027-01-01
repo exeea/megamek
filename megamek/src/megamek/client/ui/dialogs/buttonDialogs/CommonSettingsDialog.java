@@ -402,8 +402,6 @@ public class CommonSettingsDialog extends AbstractButtonDialog
     private final SettingsButton defaultSensorPreferenceButton = createSensorPreferenceResetButton();
     private final StatusBarPhaseDisplay.CommandComparator cmdComp = new StatusBarPhaseDisplay.CommandComparator();
 
-    private JComboBox<String> tileSetChoice;
-    private List<String> tileSets;
     /** The 3D board's graphics, in {@link BoardGraphics} order; the labels are the Renderer menu's. */
     private final JComboBox<String> boardGraphicsChoice = new JComboBox<>(new String[] {
           Messages.getString("CommonMenuBar.viewGraphicsClassic"),
@@ -648,7 +646,7 @@ public class CommonSettingsDialog extends AbstractButtonDialog
                                   path(CommonSettingsPane.SETTINGS_GAMEBOARD,
                                        CommonSettingsPane.SETTINGS_GAMEBOARD + ".general"),
                                   gameBoard,
-                                  section(CommonSettingsPane.SETTINGS_GAMEBOARD + ".tileset", 0),
+                                  section(CommonSettingsPane.SETTINGS_GAMEBOARD + ".graphics", 0),
                                   section(CommonSettingsPane.SETTINGS_GAMEBOARD + ".nags", 1),
                                   section(CommonSettingsPane.SETTINGS_GAMEBOARD + ".actions", 2),
                                   section(CommonSettingsPane.SETTINGS_GAMEBOARD + ".controls", 3),
@@ -1049,18 +1047,14 @@ public class CommonSettingsDialog extends AbstractButtonDialog
         List<List<Component>> comps = new ArrayList<>();
         ArrayList<Component> row;
 
-        // Tileset (saved board images, the building editor's picture) and the 3D board's graphics
-        JLabel tileSetChoiceLabel = new JLabel(Messages.getString("CommonSettingsDialog.tileset"));
-        tileSetChoice = new JComboBox<>();
-        tileSetChoice.setMaximumSize(new Dimension(400, tileSetChoice.getMaximumSize().height));
-        tileSetChoice.setToolTipText(Messages.getString("CommonSettingsDialog.tileset.tooltip"));
+        // The 3D board's graphics
         JLabel boardGraphicsLabel = new JLabel(Messages.getString("CommonSettingsDialog.boardGraphics"));
         String boardGraphicsTooltip = Messages.getString("CommonSettingsDialog.boardGraphics.tooltip");
         boardGraphicsLabel.setToolTipText(boardGraphicsTooltip);
         boardGraphicsChoice.setToolTipText(boardGraphicsTooltip);
         boardGraphicsChoice.setMaximumSize(new Dimension(400, boardGraphicsChoice.getMaximumSize().height));
-        comps.add(List.of(createGameBoardFieldGrid("CommonSettingsGameBoardTilesetGrid",
-              tileSetChoiceLabel, tileSetChoice, boardGraphicsLabel, boardGraphicsChoice)));
+        comps.add(List.of(createGameBoardFieldGrid("CommonSettingsGameBoardGraphicsGrid",
+              boardGraphicsLabel, boardGraphicsChoice)));
         addLineSpacer(comps);
 
         configureCheckBox(nagForNoAction, Messages.getString("CommonSettingsDialog.nagForNoAction.tooltip"));
@@ -2648,21 +2642,6 @@ public class CommonSettingsDialog extends AbstractButtonDialog
             entityOwnerColor.setSelected(GUIP.getUnitLabelBorder());
             teamColoring.setSelected(GUIP.getTeamColoring());
 
-            File dir = Configuration.hexesDir();
-            tileSets = new ArrayList<>(Arrays.asList(Objects.requireNonNull(dir.list((directory, name) -> name.endsWith(
-                  ".tileset")))));
-            tileSets.addAll(userDataFiles(Configuration.hexesDir(), ".tileset"));
-            tileSetChoice.removeAllItems();
-            for (int i = 0;
-                  i < tileSets.size();
-                  i++) {
-                String name = tileSets.get(i);
-                tileSetChoice.addItem(name.substring(0, name.length() - 8));
-                if (name.equals(CLIENT_PREFERENCES.getMapTileset())) {
-                    tileSetChoice.setSelectedIndex(i);
-                }
-            }
-
             gifGameSummaryRecording.setSelectedIndex(GUIP.getGifGameSummaryRecording().ordinal());
             boardGraphicsChoice.setSelectedIndex(GUIP.getBoardGraphics().ordinal());
             gifSaveDirectory.setText(GUIP.getGifGameSummarySaveDirectory());
@@ -3109,11 +3088,6 @@ public class CommonSettingsDialog extends AbstractButtonDialog
             } else {
                 GUIP.setSkinFile(newSkinFile);
             }
-        }
-
-        if (tileSetChoice.getSelectedIndex() >= 0) {
-            String tileSetFileName = tileSets.get(tileSetChoice.getSelectedIndex());
-            CLIENT_PREFERENCES.setMapTileset(tileSetFileName);
         }
 
         if (boardGraphicsChoice.getSelectedIndex() >= 0) {
@@ -4272,20 +4246,6 @@ public class CommonSettingsDialog extends AbstractButtonDialog
         } else if (evt.getSource().equals(traceOverlayOriginYSlider)) {
             GUIP.setTraceOverlayOriginY(traceOverlayOriginYSlider.getValue());
         }
-    }
-
-    /**
-     * Returns the files in the directory given as relativePath (e.g. Configuration.hexesDir()) under the userData
-     * directory ending with fileEnding (such as ".xml")
-     */
-    public static List<String> userDataFiles(File relativePath, String fileEnding) {
-        List<String> result = new ArrayList<>();
-        File dir = new File(Configuration.userDataDir(), relativePath.toString());
-        String[] userDataFiles = dir.list((directory, name) -> name.endsWith(fileEnding));
-        if (userDataFiles != null) {
-            result.addAll(Arrays.asList(userDataFiles));
-        }
-        return result;
     }
 
     public static List<String> filteredFiles(File path, String fileEnding) {

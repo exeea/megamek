@@ -7,10 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Font;
-import java.awt.Graphics2D;
-import java.awt.Point;
 import java.awt.font.FontRenderContext;
-import java.awt.image.BufferedImage;
 import java.util.List;
 
 import megamek.client.ui.clientGUI.GUIPreferences;
@@ -254,72 +251,7 @@ class BoardHexTextTest {
               lines(BoardHexText.tactical(industrial, 0, 0, 2, false)));
     }
 
-    @Test
-    void everyLabelIsDrawnOnAnOutlineThatContrastsWithIt() {
-        // Dark text on white, light text (a space board's) on black, and the saved image's black on white.
-        record Case(int argb, boolean printed, int text, int outline) { }
-        withOutline(true, () -> {
-            for (Case drawn : List.of(new Case(0xFF000000, false, 0x000000, 0xFFFFFF),
-                  new Case(0xFFC8C8C8, false, 0xC8C8C8, 0x000000), new Case(0xFFFFD700, true, 0x000000, 0xFFFFFF))) {
-                int[] pixels = pixels(drawn.argb(), drawn.printed(), drawn.text(), drawn.outline());
-                assertTrue(pixels[0] > 15 && pixels[1] > 40,
-                      drawn + ": " + pixels[0] + " text and " + pixels[1] + " outline pixels");
-            }
-        });
-    }
-
-    @Test
-    void withTheOutlineSettingOffTheViewsDrawPlainTextButTheSavedImageKeepsItsOutline() {
-        withOutline(false, () -> {
-            int[] view = pixels(0xFF000000, false, 0x000000, 0xFFFFFF);
-            assertTrue(view[0] > 15 && view[1] == 0, view[0] + " text and " + view[1] + " outline pixels in a view");
-            int[] printed = pixels(0xFFFFD700, true, 0x000000, 0xFFFFFF);
-            assertTrue(printed[0] > 15 && printed[1] > 40,
-                  printed[0] + " text and " + printed[1] + " outline pixels in the saved image");
-        });
-    }
-
-    /** Runs {@code check} with Client Settings > Hex label outline set to {@code outline}, then restores it. */
-    private static void withOutline(boolean outline, Runnable check) {
-        GUIPreferences preferences = GUIPreferences.getInstance();
-        boolean before = preferences.getHexLabelOutline();
-        preferences.setHexLabelOutline(outline);
-        try {
-            check.run();
-        } finally {
-            preferences.setHexLabelOutline(before);
-        }
-    }
-
-    /**
-     * The opaque pixels of {@code text} and of {@code outline} colour in a label 3 of colour {@code argb}, its font large
-     * enough for the outline (a small share of its size) to reach past a whole pixel.
-     */
-    private static int[] pixels(int argb, boolean printed, int text, int outline) {
-        BufferedImage image = new BufferedImage(HEX_W, HEX_H, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D graphics = image.createGraphics();
-        BoardHexText.draw(graphics, new Point(), HEX_W, List.of(new BoardHexText("3", BOTTOM,
-              FONT.deriveFont(30f), argb, false, 0)), printed);
-        graphics.dispose();
-        int[] counts = new int[2];
-        for (int y = 0; y < HEX_H; y++) {
-            for (int x = 0; x < HEX_W; x++) {
-                int pixel = image.getRGB(x, y);
-                if (pixel >>> 24 > 230 && near(pixel, text)) { counts[0]++; }
-                if (pixel >>> 24 > 230 && near(pixel, outline)) { counts[1]++; }
-            }
-        }
-        return counts;
-    }
-
     private record Line(String text, int baseline) { }
-
-    private static boolean near(int pixel, int rgb) {
-        for (int shift = 0; shift <= 16; shift += 8) {
-            if (Math.abs((pixel >> shift & 255) - (rgb >> shift & 255)) > 30) { return false; }
-        }
-        return true;
-    }
 
     private static List<String> types(String terrain) {
         return block(0, terrain, true).stream().map(Line::text).toList();

@@ -276,15 +276,6 @@ class ConfigurationTests {
     }
 
     /**
-     * Test method for {@link megamek.common.Configuration#hexesDir()}.
-     */
-    @Test
-    final void testHexesDir() {
-        assertEquals(new File(Configuration.imagesDir(), "hexes").toString(),
-              Configuration.hexesDir().toString());
-    }
-
-    /**
      * Test method for {@link megamek.common.Configuration#fluffImagesDir()}.
      */
     @Test

@@ -33,6 +33,7 @@
 
 package megamek.server.totalWarfare;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Vector;
@@ -42,9 +43,9 @@ import megamek.client.ui.Messages;
 import megamek.common.Hex;
 import megamek.common.Report;
 import megamek.common.board.Board;
-import megamek.common.board.BoardSceneryLayouts;
 import megamek.common.board.BuildingEditSpec;
 import megamek.common.board.Coords;
+import megamek.common.board.HexAppearance;
 import megamek.common.enums.BasementType;
 import megamek.common.equipment.FuelTank;
 import megamek.common.units.BuildingTerrain;
@@ -157,14 +158,6 @@ public class BuildingEditHandler extends AbstractTWRuleHandler {
             board.removeBuilding(existing);
             gameManager.sendRemovedBuildings(oneBuilding(existing));
             return raiseBuilding(board, hex, spec, gamemasterName);
-        }
-        // the fluff image is hex terrain rather than building state, so it is written here: the edit below deals with
-        // what the building is made of and what condition it is in, and would leave a changed image untouched
-        if (writeFluffImage(hex, spec)) {
-            board.setHex(spec.getCoords(), hex);
-            gameManager.sendChangedHex(spec.getCoords(), spec.getBoardId());
-            LOGGER.debug("[GMBuilding] {} set the image of the building in hex {} to {}",
-                  gamemasterName, spec.getCoords().getBoardNum(), spec.getFluffImage());
         }
         return applyEdit(spec.getCoords(),
               new BuildingEdit(spec.getConstructionFactor(), spec.getArmor(), spec.getHeight(), spec.getBasement()),
@@ -326,24 +319,6 @@ public class BuildingEditHandler extends AbstractTWRuleHandler {
         return null;
     }
 
-    /**
-     * Writes the building's special image into the hex, which is where it lives - it chooses how the building is
-     * drawn rather than saying anything about the building itself. The image is the building's legacy art level, held
-     * as the token the 2D board draws and the design the 3D board draws ({@link BoardSceneryLayouts#setBuildingArt}).
-     *
-     * <p>The caller puts the hex back through the board afterwards, so that both sides of the connection end up
-     * holding a hex the board has looked over rather than one changed where it lay.</p>
-     *
-     * @return {@code true} when the hex changed and needs putting back
-     */
-    private static boolean writeFluffImage(Hex hex, BuildingEditSpec spec) {
-        if (BoardSceneryLayouts.buildingArt(hex) == spec.getFluffImage()) {
-            return false;
-        }
-        BoardSceneryLayouts.setBuildingArt(hex, spec.getFluffImage());
-        return true;
-    }
-
     /** Writes what the building is into the hex, which is what the board reads to make the building itself. */
     private static void writeBuildingTerrain(Hex hex, BuildingEditSpec spec) {
         clearBuildingTerrain(hex);
@@ -362,7 +337,6 @@ public class BuildingEditHandler extends AbstractTWRuleHandler {
             hex.addTerrain(new Terrain(Terrains.BLDG_ARMOR, spec.getArmor()));
         }
         hex.addTerrain(new Terrain(Terrains.BLDG_BASEMENT_TYPE, spec.getBasement().ordinal()));
-        BoardSceneryLayouts.setBuildingArt(hex, spec.getFluffImage());
     }
 
     /**
@@ -410,8 +384,10 @@ public class BuildingEditHandler extends AbstractTWRuleHandler {
      * too, which would otherwise dress a new building as the old one.
      */
     private static void clearBuildingTerrain(Hex hex) {
-        // The art level: its token and the building's design.
-        BoardSceneryLayouts.setBuildingArt(hex, 0);
+        Map<String, HexAppearance> appearance = new HashMap<>(hex.getAppearance());
+        appearance.remove("building");
+        hex.setAppearance(appearance);
+        hex.removeTerrain(Terrains.BLDG_FLUFF);
         hex.removeTerrain(Terrains.BUILDING);
         hex.removeTerrain(Terrains.BLDG_CF);
         hex.removeTerrain(Terrains.BLDG_ELEV);

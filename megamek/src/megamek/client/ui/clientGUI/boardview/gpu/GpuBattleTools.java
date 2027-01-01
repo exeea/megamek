@@ -1,8 +1,6 @@
 /* Copyright (C) 2026 The MegaMek Team. SPDX-License-Identifier: GPL-3.0-or-later */
 package megamek.client.ui.clientGUI.boardview.gpu;
 
-import java.awt.Graphics;
-import java.awt.Image;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -47,14 +45,11 @@ import megamek.client.ui.clientGUI.boardview.TacticalMark;
 import megamek.client.ui.clientGUI.boardview.TacticalStyle;
 import megamek.client.ui.clientGUI.boardview.overlay.ToastLevel;
 import megamek.client.ui.settings.ClientSettingsForm;
-import megamek.client.ui.tileset.HexTileset;
-import megamek.client.ui.tileset.TilesetManager;
 import megamek.client.ui.widgets.TextureRegionDrawable;
 import megamek.common.Hex;
 import megamek.common.Player;
 import megamek.common.SpecialHexDisplay;
 import megamek.common.board.Board;
-import megamek.common.board.BuildingEditSpec;
 import megamek.common.board.Coords;
 import megamek.common.board.HexEditSpec;
 import megamek.common.containers.MunitionTree;
@@ -64,7 +59,6 @@ import megamek.common.loaders.MekSummary;
 import megamek.common.options.GameOptions;
 import megamek.common.options.IBasicOption;
 import megamek.common.preference.PreferenceManager;
-import megamek.common.units.Terrains;
 import megamek.common.util.Distractable;
 import megamek.logging.MMLogger;
 import megamek.server.commands.ClientServerCommand;
@@ -86,6 +80,7 @@ final class GpuBattleTools implements GpuLobbyTools.Surface {
     private final Consumer<Runnable> gpu;
     private final BooleanSupplier closing;
     private final Supplier<LobbyNativeDialogs> cards;
+    private final Supplier<GpuEditorPreviews> previews;
     private final LobbyFiles files;
     private final GpuLobbyTools tools;
     private @Nullable LobbyGameMasterViews.VoteCard voteCard;
@@ -98,13 +93,15 @@ final class GpuBattleTools implements GpuLobbyTools.Surface {
      * @param gpu     runs work on the GPU thread
      * @param closing whether the battle window closes, read on any thread
      * @param cards   the battle's cards, read on the GPU thread; null while it has none
+     * @param previews what draws the cards' small boards, read on the GPU thread while the battle has cards
      */
     GpuBattleTools(ClientGUI gui, Consumer<Runnable> gpu, BooleanSupplier closing,
-          Supplier<LobbyNativeDialogs> cards) {
+          Supplier<LobbyNativeDialogs> cards, Supplier<GpuEditorPreviews> previews) {
         this.gui = gui;
         this.gpu = gpu;
         this.closing = closing;
         this.cards = cards;
+        this.previews = previews;
         files = new LobbyFiles((ask, chosen) -> {
             Optional<File> file = GpuBoardWindow.chooseFile(gui, SystemFileDialog.Request.of(ask));
             chosen.accept(file == null ? null : file.orElse(null));
@@ -457,53 +454,8 @@ final class GpuBattleTools implements GpuLobbyTools.Surface {
     void building(Coords coords) {
         Board board = gui.getClient().getGame().getBoard();
         BuildingEditForm form = new BuildingEditForm(coords, board.getBoardId(), board.getBuildingAt(coords),
-              board.getHex(coords), new BuildingEditForm.Host() {
-                  @Override
-                  public void sendBuildingEdit(BuildingEditSpec spec) {
-                      gui.getClient().sendBuildingEdit(spec);
-                  }
-
-                  @Override
-                  public List<Integer> fluffLevels(Hex building) {
-                      return gui.getTilesetManager().definedFluffLevels(building, Terrains.BLDG_FLUFF);
-                  }
-              });
-        open(dialogs -> dialogs.building(form, edtFor("building"),
-              (hex, drawn) -> SwingUtilities.invokeLater(() -> {
-                  BufferedImage picture = closing() ? null : buildingPicture(hex);
-                  gpu.accept(() -> drawn.accept(picture));
-              }), () -> {}));
-    }
-
-    /** The building drawn as the board's tileset would draw it, or null when it has nothing for it. */
-    private @Nullable BufferedImage buildingPicture(Hex hex) {
-        try {
-            TilesetManager tileset = gui.getTilesetManager();
-            Image base = tileset.baseFor(hex);
-            List<Image> supers = tileset.supersFor(hex);
-            if (base == null && (supers == null || supers.isEmpty())) {
-                return null;
-            }
-            BufferedImage canvas = new BufferedImage(HexTileset.HEX_W, HexTileset.HEX_H, BufferedImage.TYPE_INT_ARGB);
-            Graphics graphics = canvas.getGraphics();
-            try {
-                if (base != null) {
-                    graphics.drawImage(base, 0, 0, null);
-                }
-                if (supers != null) {
-                    for (Image layer : supers) {
-                        graphics.drawImage(layer, 0, 0, null);
-                    }
-                }
-            } finally {
-                graphics.dispose();
-            }
-            return canvas;
-        } catch (RuntimeException failure) {
-            // A picture that cannot be drawn must not keep the Game Master from placing a building
-            LOGGER.debug("The building's picture could not be drawn: {}", failure.getMessage());
-            return null;
-        }
+              board.getHex(coords), gui.getClient()::sendBuildingEdit);
+        open(dialogs -> dialogs.building(form, edtFor("building"), previews.get(), () -> {}));
     }
 
     /**

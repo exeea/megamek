@@ -58,7 +58,6 @@ public class ClientPreferences extends PreferenceStoreProxy {
     public static final String LAST_SERVER_PASS = "LastServerPass";
     public static final String LAST_SERVER_PORT = "LastServerPort";
     public static final String LOCALE = "Locale";
-    public static final String MAP_TILESET = "MapTileset";
     public static final String MAX_PATHFINDER_TIME = "MaxPathfinderTime";
     public static final String DATA_DIRECTORY = "DataDirectory";
     public static final String LOG_DIRECTORY = "LogDirectory";
@@ -138,7 +137,6 @@ public class ClientPreferences extends PreferenceStoreProxy {
         store.setDefault(LAST_CONNECT_ADDR, MMConstants.LOCALHOST);
         store.setDefault(LAST_CONNECT_PORT, MMConstants.DEFAULT_PORT);
         store.setDefault(LAST_SERVER_PORT, MMConstants.DEFAULT_PORT);
-        store.setDefault(MAP_TILESET, "saxarba.tileset");
         store.setDefault(MAX_PATHFINDER_TIME, MovePath.DEFAULT_PATHFINDER_TIME_LIMIT);
         store.setDefault(DATA_DIRECTORY, "data");
         store.setDefault(LOG_DIRECTORY, "logs");
@@ -226,10 +224,6 @@ public class ClientPreferences extends PreferenceStoreProxy {
 
     public int getLastServerPort() {
         return store.getInt(LAST_SERVER_PORT);
-    }
-
-    public String getMapTileset() {
-        return store.getString(MAP_TILESET);
     }
 
     public int getMaxPathfinderTime() {
@@ -383,10 +377,6 @@ public class ClientPreferences extends PreferenceStoreProxy {
     @Deprecated(since = "0.51.0", forRemoval = true)
     public void setLastServerPort(int port) {
         store.setValue(LAST_SERVER_PORT, port);
-    }
-
-    public void setMapTileset(String name) {
-        store.setValue(MAP_TILESET, name);
     }
 
     public void setMaxPathfinderTime(int i) {

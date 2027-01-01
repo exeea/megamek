@@ -524,12 +524,6 @@ class ClientSettingsFormTest {
     }
 
     @Test
-    void theTilesetKeepsTheCurrentOne() {
-        assertTrue(ClientSettingsForm.tilesets("mine.tileset").contains("mine.tileset"));
-        assertFalse(ClientSettingsForm.tilesets("notATileset.txt").contains("notATileset.txt"));
-    }
-
-    @Test
     void aColourIsShownAsHexAndWrittenAsItsParts() {
         ClientSettingsForm form = new ClientSettingsForm(store, client);
         assertEquals("#ff0000", form.text(GUIPreferences.MY_UNIT_COLOR));

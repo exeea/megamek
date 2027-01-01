@@ -34,7 +34,6 @@
 package megamek.server.totalWarfare;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -46,7 +45,6 @@ import java.util.Map;
 import megamek.common.Hex;
 import megamek.common.Player;
 import megamek.common.board.Board;
-import megamek.common.board.BoardSceneryLayouts;
 import megamek.common.board.BuildingEditSpec;
 import megamek.common.board.Coords;
 import megamek.common.board.HexAppearance;
@@ -289,26 +287,6 @@ class BuildingEditHandlerTest {
         assertNotNull(board.getBuildingAt(BUILDING_HEX), "the building should still be standing");
     }
 
-    @Test
-    void aRebuiltBuildingKeepsItsSpecialImage() {
-        BuildingEditSpec spec = specFor(BUILDING_HEX, BuildingType.HARDENED);
-        spec.setFluffImage(100);
-
-        String refusal = buildingEditHandler().applyBuildingSpec(spec, GAMEMASTER);
-
-        assertNull(refusal, "rebuilding with a fluff image should be allowed");
-        assertEquals(100, board.getHex(BUILDING_HEX).terrainLevel(Terrains.BLDG_FLUFF),
-              "the building should still be drawn with the image it was given");
-    }
-
-    @Test
-    void aBuildingWithNoFluffImageIsDrawnTheOrdinaryWay() {
-        buildingEditHandler().applyBuildingSpec(specFor(EMPTY_HEX, BuildingType.MEDIUM), GAMEMASTER);
-
-        assertFalse(board.getHex(EMPTY_HEX).containsTerrain(Terrains.BLDG_FLUFF),
-              "a building raised without a fluff image should carry none");
-    }
-
     /** @return a spec describing a fuel tank of the given explosion magnitude in the given hex */
     private BuildingEditSpec fuelTankFor(Coords coords, int magnitude) {
         BuildingEditSpec spec = new BuildingEditSpec(coords, board.getBoardId());
@@ -402,27 +380,10 @@ class BuildingEditHandlerTest {
     }
 
     @Test
-    void theImageIsWrittenWhenNothingElseAboutTheBuildingChanges() {
-        // the picture a building is drawn with is hex terrain, not building state, so an edit that only changes the
-        // picture goes down a path that never touches the building itself - and used to leave the hex alone with it
-        BuildingEditSpec spec = specFor(BUILDING_HEX, BuildingType.MEDIUM);
-        spec.setBuildingClass(IBuilding.HANGAR);
-        spec.setFluffImage(7);
-
-        String refusal = buildingEditHandler().applyBuildingSpec(spec, GAMEMASTER);
-
-        assertNull(refusal, "changing only the picture should be allowed");
-        assertEquals(7, board.getHex(BUILDING_HEX).terrainLevel(Terrains.BLDG_FLUFF),
-              "the hex should hold the picture that was chosen");
-        assertNull(board.getHex(BUILDING_HEX).getAppearance().get("building"), "Modern buildings use their gameplay kit");
-    }
-
-    @Test
     void aNewBuildingDoesNotInheritTheRemovedBuildingsDesign() {
         Hex hex = board.getHex(BUILDING_HEX).duplicate();
         hex.setAppearance(Map.of("building", new HexAppearance("building/lunar-habitat", null, null, null)));
         board.setHex(BUILDING_HEX, hex);
-        assertEquals(0, BoardSceneryLayouts.buildingArt(board.getHex(BUILDING_HEX)));
 
         BuildingEditSpec remove = new BuildingEditSpec(BUILDING_HEX, board.getBoardId());
         remove.setRemovingBuilding(true);
@@ -431,34 +392,6 @@ class BuildingEditHandlerTest {
 
         assertNull(board.getHex(BUILDING_HEX).getAppearance().get("building"),
               "a building raised in its place does not inherit the old one's design");
-    }
-
-    @Test
-    void theImageCanBeTakenBackOffAgain() {
-        BuildingEditSpec spec = specFor(BUILDING_HEX, BuildingType.MEDIUM);
-        spec.setBuildingClass(IBuilding.HANGAR);
-        spec.setFluffImage(7);
-        buildingEditHandler().applyBuildingSpec(spec, GAMEMASTER);
-
-        BuildingEditSpec plain = specFor(BUILDING_HEX, BuildingType.MEDIUM);
-        plain.setBuildingClass(IBuilding.HANGAR);
-        plain.setFluffImage(0);
-        buildingEditHandler().applyBuildingSpec(plain, GAMEMASTER);
-
-        assertFalse(board.getHex(BUILDING_HEX).containsTerrain(Terrains.BLDG_FLUFF),
-              "choosing the default picture should leave no picture terrain behind");
-        assertNull(board.getHex(BUILDING_HEX).getAppearance().get("building"), "nor its design");
-    }
-
-    @Test
-    void aRebuiltBuildingKeepsTheImageItWasGiven() {
-        BuildingEditSpec spec = specFor(BUILDING_HEX, BuildingType.HEAVY);
-        spec.setFluffImage(3);
-
-        buildingEditHandler().applyBuildingSpec(spec, GAMEMASTER);
-
-        assertEquals(3, board.getHex(BUILDING_HEX).terrainLevel(Terrains.BLDG_FLUFF),
-              "a building rebuilt as another type should still be drawn with the picture that was chosen");
     }
 
     @Test

@@ -3,7 +3,6 @@ package megamek.common.board;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -149,7 +148,7 @@ class BoardLegacyArtTest {
         // The .board2's 2D board draws the blend's token art (the hook), so BoardView puts it under the shadow map too.
         Hex blend = written(converted("ground_fluff:1:5")).getHex(AT);
         assertFalse(blend.containsTerrain(Terrains.GROUND_FLUFF));
-        assertTrue(BoardEditorBlueprint.get().artwork(blend).containsTerrain(Terrains.GROUND_FLUFF));
+        assertTrue(BoardEditorBlueprint.get().artwork(blend, "ground").containsTerrain(Terrains.GROUND_FLUFF));
         Board board = Board.createEmptyBoard(5, 5);
         Hex picked = new Hex(0, "road:1:09;road_fluff:1", "");
         picked.setAppearance(Map.of("road", new HexAppearance("road/horizontal", null, null, null)));
@@ -177,7 +176,7 @@ class BoardLegacyArtTest {
 
     @ParameterizedTest(name = "{0} is dropped")
     @ValueSource(strings = { "building:2;bldg_elev:1;bldg_cf:30;bldg_fluff:0", "woods:1;fluff:51", "ground_fluff:4",
-          "pavement:1;road_fluff:1", "water:1;water_fluff:1" })
+          "pavement:1;road_fluff:1", "water:1;water_fluff:1", "water:1;fluff:100:3;pavement:1", "pavement:1;fluff:100:3" })
     void aTokenThatDrawsNothingIsDropped(String terrain) throws Exception {
         Board board = converted(terrain);
         Hex game = board.getHex(AT);
@@ -187,25 +186,6 @@ class BoardLegacyArtTest {
         assertTrue(BoardSceneryLayouts.takenTokens(game).values().stream().allMatch(BoardSceneryLayouts.Taken.DROP::equals));
         assertFalse(BoardSceneryLayouts.takenTokens(game).isEmpty());
         assertTrue(art(written(board).getHex(AT)).isEmpty());
-    }
-
-    /**
-     * Quay art gets its quay design (batch-10 answer 1), on water and on pavement alike (Valencia), which only the 2D
-     * board of a .board2 draws: the 3D views derive the fitted quay wall.
-     */
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "water:1;fluff:100:3;pavement:1", "pavement:1;fluff:100:3" })
-    void quayArtGetsItsQuayDesign(String terrain) throws Exception {
-        Board board = converted(terrain);
-        Hex game = board.getHex(AT);
-        assertEquals(Map.of(Terrains.FLUFF, BoardSceneryLayouts.Taken.DESIGN), BoardSceneryLayouts.takenTokens(game));
-        assertEquals(Map.of("ground", new HexAppearance("ground/quay-3", null, null, null)), game.getAppearance());
-        Hex saved = written(board).getHex(AT);
-        assertTrue(art(saved).isEmpty());
-        assertEquals(game.getAppearance(), saved.getAppearance());
-        assertTrue(drawn(saved).isEmpty(), "The 3D views draw no quay sprite: the fitted quay wall is derived");
-        assertEquals("fluff:100:3", String.valueOf(BoardEditorBlueprint.get().artwork(saved).getTerrain(Terrains.FLUFF)),
-              "The 2D board draws the quay art");
     }
 
     @ParameterizedTest(name = "{0} is kept")
@@ -260,20 +240,5 @@ class BoardLegacyArtTest {
             assertEquals(group, emblem.group());
         }
         assertTrue(group != null && !group.isBlank());
-    }
-
-    @Test
-    void theGmBuildingEditKeepsLegacyArtOnlyForThe2DBoard() {
-        Hex hex = new Hex(0, "building:2;bldg_elev:1;bldg_cf:30", "");
-        BoardSceneryLayouts.setBuildingArt(hex, 29);
-        assertEquals(29, hex.terrainLevel(Terrains.BLDG_FLUFF), "The 2D board's token");
-        assertNull(hex.getAppearance().get("building"), "Modern buildings use the gameplay weight/class kit");
-        Hex saved = BoardSceneryLayouts.withoutTakenTokens(hex);
-        assertFalse(saved.containsTerrain(Terrains.BLDG_FLUFF));
-        assertEquals(0, BoardSceneryLayouts.buildingArt(saved));
-        BoardSceneryLayouts.setBuildingArt(hex, 0);
-        assertFalse(hex.containsTerrain(Terrains.BLDG_FLUFF));
-        assertNull(hex.getAppearance().get("building"), "The ordinary artwork");
-        assertEquals(0, BoardSceneryLayouts.buildingArt(hex));
     }
 }

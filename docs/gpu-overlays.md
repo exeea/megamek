@@ -145,9 +145,7 @@ raised by the depth, as its deck keeps its level. In vacuum with gravity the fro
 `RAPIDS`, `TORRENT`, magma and `HAZ. LIQUID` lines; only the vegetation, `SNOW`, `DEEP SNOW`, `BLACK ICE`, `SWAMP` and
 `QUICKSAND` lines go.
 Every label is drawn on an outline in every view (`BoardHexText.outline`: white around dark text, black around light
-text): the saved image (`BoardHexText.draw`) draws the text eight times in the outline
-colour in a ring around it (`BoardHexText.outlineOffsets`), then the text. `GpuHexText` draws a bordered font under
-the plain font instead.
+text): `GpuHexText` draws a bordered font under the plain font.
 `GpuHexText` builds the meshes one label at a time in one reused font cache
 and appends each label to its chunk: a font cache grows its arrays to the exact size at every text it adds, so the
 former cache per chunk copied them over and over, and with the outline a rebuild of the whole 48x48 board (coordinates
@@ -161,8 +159,8 @@ each merge dropped by the next chunk). The outline adds about 1.5 to 2.3 ms to a
 are too noisy to tell). A line is fitted to the hex's width at its baseline, outline included: on the bottom edge (49
 px wide at the export's scale) the longest lines, such as `HARDENED▲12`, `FUEL TANK▲12` and `INDUSTRIAL▲3`, shrink
 below 10 points (about 6 points before the space before the ▲ was dropped), a line higher up less.
-Save Map as Image and the game summary images (`BoardArtwork.printable`) always print coordinates and types, black
-on white.
+The printed board (the preview's Print and the editor's Save As Image) always has coordinates and types, black on
+white.
 
 The 3D fill and outline fonts use `UiTheme.worldFont`: 60-texel glyphs with trilinear mip filtering and up to 8×
 anisotropy where supported. Their theme-owned atlas pages keep 64 transparent-white texels between glyphs; each

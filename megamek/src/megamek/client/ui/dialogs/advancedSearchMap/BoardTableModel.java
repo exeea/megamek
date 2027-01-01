@@ -32,7 +32,6 @@
  */
 package megamek.client.ui.dialogs.advancedSearchMap;
 
-import java.awt.image.BufferedImage;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -43,11 +42,10 @@ import javax.swing.ImageIcon;
 import javax.swing.table.AbstractTableModel;
 
 import megamek.client.ui.Messages;
-import megamek.client.ui.dialogs.minimap.MinimapPanel;
+import megamek.client.ui.clientGUI.boardview.gpu.LobbyMapThumbnail;
 import megamek.client.ui.util.UIUtil;
 import megamek.common.Configuration;
 import megamek.common.board.Board;
-import megamek.common.util.ImageUtil;
 import megamek.common.util.fileUtils.MegaMekFile;
 import megamek.utilities.BoardClassifier;
 
@@ -179,13 +177,7 @@ class BoardTableModel extends AbstractTableModel {
 
         Board board = path == null ? null : preview(path);
         if (board != null) {
-            BufferedImage image = MinimapPanel.getMinimapImageMaxZoom(board);
-
-            int scaledHeight = Math.min(image.getHeight(), height);
-            int scaledWidth = Math.max(1, image.getWidth() * scaledHeight / image.getHeight());
-
-            image = ImageUtil.getScaledImage(image, scaledWidth, scaledHeight);
-            icon = new ImageIcon(image);
+            icon = new ImageIcon(LobbyMapThumbnail.terrain(board, Integer.MAX_VALUE, height));
         }
 
         return icon;
