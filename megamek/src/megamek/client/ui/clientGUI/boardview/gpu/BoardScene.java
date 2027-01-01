@@ -1542,6 +1542,9 @@ record BoardScene(int boardId, int width, int height, List<Tile> tiles, List<Uni
         private final int[] argb;
         private final int[] runEnds;
         private final int hash;
+        private final MeepleHull.Shape shape;
+        private final Pixels icon;
+        private final Pixels mould;
 
         public Pixels(BufferedImage image) {
             this(image.getWidth(), image.getHeight(), read(image, null));
@@ -1584,12 +1587,40 @@ record BoardScene(int boardId, int width, int height, List<Tile> tiles, List<Uni
         }
 
         private Pixels(int width, int height, int[] argb, int[] runEnds, int hash) {
+            this(width, height, argb, runEnds, hash, MeepleHull.Shape.FLAT, null, null);
+        }
+
+        private Pixels(int width, int height, int[] argb, int[] runEnds, int hash, MeepleHull.Shape shape, Pixels icon,
+              Pixels mould) {
             this.width = width;
             this.height = height;
             this.argb = argb;
             this.runEnds = runEnds;
             this.hash = hash;
+            this.shape = shape;
+            this.icon = icon;
+            this.mould = mould;
         }
+
+        /**
+         * This artwork as a rounded token.
+         *
+         * @param icon  the flat artwork the tactical view still shows
+         * @param mould this artwork before its camouflage, which gives the hull its outline
+         */
+        Pixels shaped(MeepleHull.Shape shape, Pixels icon, Pixels mould) {
+            boolean fits = mould.width == width && mould.height == height;
+            return new Pixels(width, height, argb, runEnds, 31 * (31 * hash + shape.ordinal()) + icon.hash, shape, icon,
+                  fits ? mould : this);
+        }
+
+        MeepleHull.Shape shape() { return shape; }
+
+        /** The flat artwork of a rounded token, as large as the unit's hexes; any other picture is its own. */
+        Pixels icon() { return icon == null ? this : icon; }
+
+        /** The artwork a rounded token takes its outline from. */
+        Pixels mould() { return mould == null ? this : mould; }
 
         /** Lossless storage for sparse material masks, without reducing their resolution or color precision. */
         Pixels compact() {
@@ -1605,7 +1636,7 @@ record BoardScene(int boardId, int width, int height, List<Tile> tiles, List<Uni
                     ends[run++] = i;
                 }
             }
-            return new Pixels(width, height, colors, ends, hash);
+            return new Pixels(width, height, colors, ends, hash, shape, icon, mould);
         }
 
         public static Pixels capture(BufferedImage image, Pixels previous) {
@@ -1624,7 +1655,9 @@ record BoardScene(int boardId, int width, int height, List<Tile> tiles, List<Uni
         @Override
         public boolean equals(Object other) {
             if (this == other) { return true; }
-            if (!(other instanceof Pixels pixels) || width != pixels.width || height != pixels.height || hash != pixels.hash) {
+            if (!(other instanceof Pixels pixels) || width != pixels.width || height != pixels.height || hash != pixels.hash
+                  || shape != pixels.shape || !Objects.equals(icon, pixels.icon)
+                  || !Objects.equals(mould, pixels.mould)) {
                 return false;
             }
             if ((runEnds == null) == (pixels.runEnds == null)) {

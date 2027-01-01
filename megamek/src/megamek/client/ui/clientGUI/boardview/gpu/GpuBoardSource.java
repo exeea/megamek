@@ -86,6 +86,7 @@ import megamek.common.units.Aero;
 import megamek.common.units.BuildingElevation;
 import megamek.common.units.BulldozerRules;
 import megamek.common.units.DeploymentSetup;
+import megamek.common.units.Dropship;
 import megamek.common.units.Entity;
 import megamek.common.units.EntityMovementMode;
 import megamek.common.units.EntityMovementType;
@@ -2744,11 +2745,25 @@ final class GpuBoardSource implements BoardSource {
         return part < 0 ? armed.firstKey() : part;
     }
 
+    /** A DropShip's rounded token. A spheroid's is turned from its small picture, a side view: the stitched one is seen from above. */
+    private BoardScene.Pixels hull(Dropship ship, BoardScene.Pixels icon, boolean airborne, Map<Image, Boolean> usedImages) {
+        var tileset = view.getTilesetManager();
+        Image unpainted = tileset.unpaintedTextureFor(ship, !ship.isSpheroid());
+        if (unpainted == null) { return icon; }
+        var mould = retained(unpainted, usedImages);
+        if (!ship.isSpheroid()) {
+            return icon.shaped(airborne ? MeepleHull.Shape.AERODYNE : MeepleHull.Shape.LANDED_AERODYNE, icon, mould);
+        }
+        return MeepleHull.round(mould)
+              ? retained(tileset.textureFor(ship, -1), usedImages).shaped(MeepleHull.Shape.SPHEROID, icon, mould) : icon;
+    }
+
     private BoardScene.Unit unit(Entity entity, int part, Coords coords, boolean sensor,
           Map<Image, Boolean> usedImages) {
         BoardScene.Pixels pixels = unitImage(entity, part, sensor, usedImages);
         int facing = sensor ? 0 : view.getTilesetManager().facingFor(entity);
         boolean airborne = !sensor && airborne(entity);
+        if (!sensor && part < 0 && entity instanceof Dropship ship) { pixels = hull(ship, pixels, airborne, usedImages); }
         List<Coords> footprint = !sensor && part < 0 ? entity.getOccupiedCoords().stream()
               .sorted(java.util.Comparator.comparingInt(Coords::getX).thenComparingInt(Coords::getY)).toList() : List.of(coords);
         if (footprint.isEmpty()) {

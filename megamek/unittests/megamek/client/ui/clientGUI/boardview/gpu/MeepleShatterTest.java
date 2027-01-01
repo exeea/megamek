@@ -74,7 +74,7 @@ class MeepleShatterTest {
         return joint;
     }
 
-    private static List<Vector3> triangles(UnitPose.Joint piece) {
+    static List<Vector3> triangles(UnitPose.Joint piece) {
         List<Vector3> result = new ArrayList<>();
         for (var part : piece.parts) {
             var mesh = part.geometry();
@@ -88,7 +88,7 @@ class MeepleShatterTest {
     }
 
     /** The length of the sum of the triangles' area vectors: none for a closed surface, an opening's area for an open one. */
-    private static float opening(List<Vector3> triangles) {
+    static float opening(List<Vector3> triangles) {
         return openingVector(triangles).len();
     }
 
@@ -103,7 +103,7 @@ class MeepleShatterTest {
     }
 
     /** The signed volume the triangles enclose, measured from {@code origin}: the same from anywhere when closed. */
-    private static float volume(List<Vector3> triangles, Vector3 origin) {
+    static float volume(List<Vector3> triangles, Vector3 origin) {
         double volume = 0;
         for (int at = 0; at < triangles.size(); at += 3) {
             var a = new Vector3(triangles.get(at)).sub(origin);

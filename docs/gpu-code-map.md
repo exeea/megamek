@@ -190,6 +190,7 @@ Use the feature guides for algorithms, asset contracts and coupled changes.
 | `UnitMotion` | Interpolates a captured movement route and jump/fall motion without writing back to game paths. |
 | `UnitAnimator` | Evaluates rigid poses from authored rest transforms, captured state and the playback clock. |
 | `UnitAttack`, `UnitVolley` | Track attack timing and grouped target passes within that timeline. |
+| `MeepleHull` | Builds the round and puffed DropShip token hulls from their tileset artwork. |
 | `UnitConversion` | Orders fold/form-change/deploy presentation for transforming units. |
 | `ArmFlip`, `UpperBodyTurn` | Track the displayed arm-flip and torso-turn interpolation. |
 | `UnitAttachments` | Places exterior riders/swarmers after the carrier's final pose, shared by drawing, picking and effects. |

@@ -125,7 +125,7 @@ final class UnitFootprint {
      * nearly round and an Aurora's long, whatever hexes they occupy; without one it goes around {@code hexes}.
      */
     static Oval oval(BoardScene.Unit unit, List<Coords> hexes) {
-        BoardScene.Pixels image = unit.image();
+        BoardScene.Pixels image = unit.image() == null ? null : unit.image().icon();
         if (unit.part() >= 0 || image == null || image.width() <= HexTileset.HEX_W) {
             return oval(unit.location().coords(), hexes);
         }
@@ -133,18 +133,23 @@ final class UnitFootprint {
         float rest = unit.location().facing() * 60;
         Layout layout = layout(unit.location().coords(), unit.footprint(), rest);
         float scale = imageScale(layout, image);
-        Oval art = ART_OVALS.computeIfAbsent(image, UnitFootprint::artOval);
+        Oval art = artOval(image);
         Vector2 center = turned(art.x() * scale, art.y() * scale, -rest);
         float margin = ART_CLEARANCE * BoardGeometry.height() / 2;
         return new Oval(layout.offsetX() + center.x, layout.offsetY() + center.y, art.major() * scale + margin,
               art.minor() * scale + margin, art.angle() - rest);
     }
 
+    /** The oval around the flat artwork of {@code image}, in its pixels from its centre. */
+    static Oval artOval(BoardScene.Pixels image) {
+        return ART_OVALS.computeIfAbsent(image.icon(), UnitFootprint::measure);
+    }
+
     /**
      * The oval of least area around an image's opaque pixels, in pixels from the image's centre with y up, along the
      * image's axes: the art is drawn nose up, so its axes are the ship's.
      */
-    private static Oval artOval(BoardScene.Pixels image) {
+    private static Oval measure(BoardScene.Pixels image) {
         int width = image.width();
         int height = image.height();
         int[] opaque = new int[width * height];

@@ -30,7 +30,10 @@ record VulkanToken(GpuUnitModel visual, int vertexCount, int indexCount) {
         float[] data = vertices.setSize(offset + vertexCount * 16);
         int base = 0;
         double radius2 = 0;
+        // The shader lays artwork on any side of a hull, but only on the flat top of a cutout.
+        boolean rounded = MeepleVisual.rounded(visual.restPose().joint(MeepleVisual.ROOT));
         for (var part : visual.restPose().joint(MeepleVisual.ROOT).parts) {
+            float tag = rounded && MeepleVisual.ARTWORK.equals(part.material()) ? layer + .5f : layer;
             var mesh = part.geometry();
             var color = part.finish();
             for (int i = 0; i < mesh.count(); i++) {
@@ -45,7 +48,7 @@ record VulkanToken(GpuUnitModel visual, int vertexCount, int indexCount) {
                 data[at + 12] = (data[at] - local.getCenterX()) * sx;
                 data[at + 13] = (data[at + 1] - local.getCenterY()) * sy;
                 data[at + 14] = data[at + 2] / MeepleVisual.HEIGHT;
-                data[at + 15] = layer;
+                data[at + 15] = tag;
                 double x = data[at], y = data[at + 1], z = data[at + 2];
                 radius2 = Math.max(radius2, x * x + y * y + z * z);
             }

@@ -41,11 +41,22 @@ final class MeepleVisual {
         socket.set(anchor.sub(reach.mul(orientation)), orientation, scale);
     }
 
-    /** Placement, picking and the token upload share the same normalized contour geometry. */
+    /** Placement, picking and the token upload share the same normalized contour or hull geometry. */
     static UnitPose build(BoardScene.Pixels pixels) {
         var pose = new UnitPose();
         var root = new UnitPose.Joint(ROOT);
         pose.roots.add(root);
+        var hull = MeepleHull.build(pixels, pixels.shape());
+        if (hull != null) {
+            var paint = GpuCutout.averageColor(pixels);
+            root.parts.add(part(ARTWORK, hull.top(), 1, 1, 1));
+            if (hull.belly() != null) { root.parts.add(part(ARTWORK, hull.belly(), UNDERSIDE, UNDERSIDE, UNDERSIDE)); }
+            if (hull.underside() != null) {
+                root.parts.add(part("underside", hull.underside(), paint.r * UNDERSIDE, paint.g * UNDERSIDE, paint.b * UNDERSIDE));
+            }
+            if (hull.gear() != null) { root.parts.add(part("paint", hull.gear(), paint.r, paint.g, paint.b)); }
+            return pose;
+        }
         var cutout = GpuStandee.build(pixels, HEIGHT);
         if (cutout != null) {
             var rgb = cutout.paint();
@@ -63,11 +74,26 @@ final class MeepleVisual {
               new UnitGeometry.Material(id, finish));
     }
 
+    /** Whether the token is a rounded hull ({@link MeepleHull}), whose artwork has depth, and not a flat cutout. */
+    static boolean rounded(UnitPose.Joint root) {
+        return !root.parts.isEmpty() && root.parts.getFirst().range.halfExtents.z > 0;
+    }
+
     /** Both caps have the same outline. Only the lower visible one can touch the ground. */
     static float bottom(UnitPose.Joint root, Matrix4 placement) {
         if (root.parts.isEmpty()) { return 0; }
         var m = placement.val;
         float x = m[Matrix4.M20], y = m[Matrix4.M21], z = m[Matrix4.M22];
+        if (rounded(root)) {
+            // A hull stands level on the ground, where its box is exact. In the air it only needs to be close.
+            float lowest = Float.POSITIVE_INFINITY;
+            for (var part : root.parts) {
+                var box = part.range;
+                lowest = Math.min(lowest, x * box.center.x + y * box.center.y + z * box.center.z - Math.abs(x) * box.halfExtents.x
+                      - Math.abs(y) * box.halfExtents.y - Math.abs(z) * box.halfExtents.z);
+            }
+            return lowest;
+        }
         var underside = root.parts.getLast();
         var face = (z > 0 && underside.enabled() ? underside : root.parts.getFirst()).range;
         // Upright, or lying flat on one edge, a single extent suffices. During a roll a box

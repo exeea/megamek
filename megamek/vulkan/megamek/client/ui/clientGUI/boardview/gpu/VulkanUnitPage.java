@@ -30,6 +30,8 @@ final class VulkanUnitPage {
         final BoardScene.Unit[] shown;
         final Vector3[] positions;
         int used, required;
+        /** The flat icon that stands in for a rounded hull in the tactical view, with a slot for each of its units. */
+        Group icon;
 
         Group(GpuUnitModel model, VulkanUnitRun run) {
             this.model = model;
@@ -70,6 +72,12 @@ final class VulkanUnitPage {
           List<BoardScene.Unit> roster, int firstId, int capacity, List<VulkanUnitPage> installed) {
         var kinds = List.copyOf(needed.keySet());
         var images = new ArrayList<>(counts.keySet());
+        var hulls = new ArrayList<BoardScene.Pixels>();
+        for (var image : counts.keySet()) {
+            if (image.icon() != image) { hulls.add(image); }
+        }
+        for (var hull : hulls) { images.add(hull.icon()); }
+        int units = images.size();
         for (var kind : kinds) { images.add(GpuMarkers.artwork(kind)); }
         var patterns = new ArrayList<BoardScene.Pixels>();
         var surfaces = models.prepare(patterns, roster);
@@ -99,14 +107,17 @@ final class VulkanUnitPage {
         var indices = new IntArray(tokens.indices());
         for (int draw = 0; draw < images.size(); draw++) {
             var image = images.get(draw);
-            var kind = draw < counts.size() ? null : kinds.get(draw - counts.size());
+            var kind = draw < units ? null : kinds.get(draw - units);
+            var hull = draw < counts.size() || kind != null ? null : hulls.get(draw - counts.size());
             // Leave room for more of the same symbol without rebuilding the roster after each placement.
-            int count = kind == null ? counts.get(image) : Math.max(4, Integer.highestOneBit(needed.get(kind)) * 2);
+            int count = kind == null ? counts.get(hull == null ? image : hull) : Math.max(4, Integer.highestOneBit(needed.get(kind)) * 2);
             var token = tokens.contours().get(draw);
             int vertex = vertices.size / 16, start = indices.size;
             float radius = token.append(vertices, indices, image, artwork.tokens(), draw, image == contact);
             var run = new VulkanUnitRun(this, count, vertex, start, token.indexCount(), radius);
-            if (kind == null) {
+            if (hull != null) {
+                groups.get(hull).icon = new Group(token.visual(), run);
+            } else if (kind == null) {
                 groups.put(image, new Group(token.visual(), run));
             } else {
                 symbols.put(kind, new Symbol(token.visual(), run));

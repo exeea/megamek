@@ -55,7 +55,7 @@ final class VulkanCasualtyPass implements AutoCloseable {
             version++;
             clear();
             for (var casualty : casualties) {
-                var source = new Source(casualty, casualty.revision(), units.casualtyArtwork(casualty.unit),
+                var source = new Source(casualty, casualty.revision(), units.casualtyArtwork(casualty.unit, casualty.instance.visual().restPose()),
                       VulkanUnitParts.thermalSignature(casualty.unit));
                 sources.add(source);
                 pack(source);
@@ -167,6 +167,7 @@ final class VulkanCasualtyPass implements AutoCloseable {
         } else if (MeepleVisual.ARTWORK.equals(part.material()) && token != null) {
             tag = token.draw;
             var image = source.casualty.unit.image();
+            if (!MeepleVisual.rounded(rest)) { image = image.icon(); }
             scaleU = (float) image.width() / token.page.iconWidth;
             scaleV = (float) image.height() / token.page.iconHeight;
         } else if ("paint".equals(part.material())) {

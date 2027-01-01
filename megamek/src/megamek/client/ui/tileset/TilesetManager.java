@@ -249,8 +249,23 @@ public class TilesetManager implements IPreferenceChangeListener {
 
     /** The clean artwork of a unit drawn whole: a DropShip on its hexes has its stitched image, others their own. */
     public Image wholeTextureFor(Entity entity) {
+        return textureFor(entity, wholePosition(entity));
+    }
+
+    private static int wholePosition(Entity entity) {
         boolean stitched = (entity instanceof Dropship) && !entity.getSecondaryPositions().isEmpty() && !entity.hasEmbeddedIcon();
-        return textureFor(entity, stitched ? MekTileset.WHOLE : -1);
+        return stitched ? MekTileset.WHOLE : -1;
+    }
+
+    /**
+     * The tileset artwork under the camouflage of {@link #wholeTextureFor}, or with {@code whole} false of the unit's own
+     * small picture. Its colors still tell the hull from the glow of its engines.
+     */
+    public @Nullable Image unpaintedTextureFor(Entity entity, boolean whole) {
+        int secondaryPos = whole ? wholePosition(entity) : -1;
+        EntityImage entityImage = getFromCache(entity, secondaryPos);
+        Image base = entityImage == null ? null : entityImage.getTilesetBase();
+        return base == null ? getGenericImage(entity, secondaryPos) : base;
     }
 
     /** Retrieves the image from the cache and loads it if not present. */

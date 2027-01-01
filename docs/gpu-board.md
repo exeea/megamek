@@ -392,7 +392,8 @@ objects the zoom hides when they are sampled are not there for them. Both views 
 clock. Non-token models also fade away; their last pose, meshes and artwork remain available until the fade ends.
 
 `MeepleVisual` owns token geometry, wall paint and attachment sockets; the artwork shows on the token's top only, its
-underside is plain and darker than its walls. `MeepleAnimator` supplies rigid token poses;
+underside is plain and darker than its walls. DropShip hulls wear it all over instead.
+`MeepleAnimator` supplies rigid token poses;
 `UnitAnimator` retains articulated model poses. Both sample the existing movement/combat timeline. Walkers bounce,
 vehicles rock subtly and airborne craft bank through turns; a displaced token staggers over, hopping. Push, charge,
 punch, kick and the stronger club swing or lance thrust approach and recover on the physical attack clock. Jumps reuse flame, smoke and landing
@@ -423,6 +424,13 @@ Both Meeples and authored models display flight altitude above the occupied hex:
 is drawn at level 11. Movement playback uses each waypoint's hex elevation; landing returns to the landing surface.
 LAM and QuadVee forms use their captured movement mode and occupied height, with a brief tilt and smooth height
 transition on the conversion clock. Whole multi-hex tokens fit and center on the existing occupied footprint. A DropShip's token is its seven hex sections stitched into one image: `mekset.txt`'s `_whole` entries, made by mm-data's `tools/stitch_dropship_sections.py`. `EntityImage.loadWholeImage` camouflages it at the camouflage's own size, repeating mirrored across the image without a seam.
+
+DropShips are solid hulls, not extruded icons (`MeepleHull`). A spheroid turns the outline of its small side-view sprite
+round an upright axis, with the artwork on the near half and mirrored on the far one. An Aerodyne puffs up its top-view
+sprite, thick at the hull and thin at the wings, and stands on landing gear when grounded. The outline comes from the
+unpainted sprite, so blue camouflage is never mistaken for engine glow. Artwork too gappy to turn keeps the flat token.
+Hulls keep their own proportions instead of stretching to their rules height, and body damage shows over their artwork.
+`BoardScene.Pixels` carries the hull's shape and its flat icon, which Tactical View draws and which sizes the hull.
 
 Token caps use clean camouflaged tileset artwork; walls use the shared camouflage shader. Whole-body damage, on
 tokens and on models without location parts (vehicles, aerospace, DropShips, naval), follows the unit's damage level,

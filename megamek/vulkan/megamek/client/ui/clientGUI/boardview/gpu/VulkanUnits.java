@@ -416,7 +416,10 @@ final class VulkanUnits implements AutoCloseable {
         page.pack(pages.size() == 1 ? baseArtwork : new VulkanArtwork(), counts, needed, symbols, contact, roster,
               scene.tiles().size() + 1, transitions.length / 4, pages);
         runs.addAll(page.runs);
-        groups.addAll(page.groups.values());
+        for (var group : page.groups.values()) {
+            groups.add(group);
+            if (group.icon != null) { groups.add(group.icon); }
+        }
         if (sensors == null) { sensors = page.groups.get(contact); }
         for (var unit : roster) {
             var image = image(unit);
@@ -717,6 +720,7 @@ final class VulkanUnits implements AutoCloseable {
                 float ghost = destroyed ? playback.ghost(unit, death, rebuilt) : 0;
                 if (destroyed && ghost == 0) { continue; }
                 var group = assigned.get(unit);
+                if (tactical && group != null && group.icon != null) { group = group.icon; }
                 if (facing != null && unit != placing && !destroyed) {
                     unit = facing.pose(unit);
                 }
@@ -1124,14 +1128,20 @@ final class VulkanUnits implements AutoCloseable {
         return calls;
     }
 
-    VulkanUnitRun casualtyArtwork(BoardScene.Unit unit) {
+    /** The artwork {@code body}'s fragments keep: a hull may have fallen as its flat icon. */
+    VulkanUnitRun casualtyArtwork(BoardScene.Unit unit, UnitPose body) {
         var current = assigned.get(unit);
-        if (current != null) { return current.run; }
+        if (current != null) { return artwork(current, body); }
         for (int i = pages.size() - 1; i >= 0; i--) {
             var group = pages.get(i).groups.get(unit.image());
-            if (group != null) { return group.run; }
+            if (group != null) { return artwork(group, body); }
         }
         return null;
+    }
+
+    private static VulkanUnitRun artwork(Group group, UnitPose body) {
+        boolean flat = MeepleVisual.isMeeple(body) && !MeepleVisual.rounded(body.joint(MeepleVisual.ROOT));
+        return group.icon != null && flat ? group.icon.run : group.run;
     }
 
     int drawCasualties(VkCommandBuffer cmd, VulkanTarget target, VulkanCamera camera) {
@@ -1183,6 +1193,7 @@ final class VulkanUnits implements AutoCloseable {
         for (var page : pages) {
             var group = page.groups.get(unit.image());
             if (group == null) { continue; }
+            if (tactical && group.icon != null) { group = group.icon; }
             for (int i = 0; i < group.used; i++) {
                 var shown = group.shown[i];
                 if (shown.id() == unit.id() && shown.part() == unit.part()) {

@@ -58,15 +58,17 @@ void main() {
         float index = abs(basisZ.w) - table.z;
         if (index >= 0.0 && index < table.w) { transition = u_unitMaterials[int(table.y + index)]; }
     }
-    bool cap = shape.w >= 0.0 && (marker ? abs(normal.z) : normal.z) > 0.5;
-    token = vec3(shape.w < 0.0 ? -2.0 : cap ? shape.w : -1.0, max(0.0, basisX.w), basisY.w);
+    // A half marks the artwork of a rounded hull, which faces every way.
+    bool rounded = shape.w >= 0.0 && fract(shape.w) > 0.25;
+    bool cap = rounded || shape.w >= 0.0 && (marker ? abs(normal.z) : normal.z) > 0.5;
+    token = vec3(shape.w < 0.0 ? -2.0 : cap ? floor(shape.w) : -1.0, max(0.0, basisX.w), basisY.w);
     paint = vec3(1.0);
     stripe = vec3(-1.0);
     layers = ivec2(-1, 0);
     damage = vec3(0.0);
     // Positive modes 1..4 are tokens. Thermal rigs start at 5 and use the same rest coordinates as paint.
     bool thermal = basisX.w >= 5.0;
-    bool wall = shape.w >= 0.0 && abs(normal.z) < 0.5;
+    bool wall = shape.w >= 0.0 && !rounded && abs(normal.z) < 0.5;
     if ((basisX.w < 0.0 && (shape.w < 0.0 || wall)) || thermal) {
         int code = thermal ? 0 : int(-1.0 - basisX.w);
         int joint = 1 + (thermal ? int(basisX.w) - 5 : code >> 6) * 6;
@@ -111,6 +113,15 @@ void main() {
             damage.xy = unitDamageProjection(position, normal, u_unitMaterials[joint]);
             vec3 glass = color.rgb - toLinear(vec3(.21, .67, .73));
             damage.z = wall ? overlay.y : layers.y == 1 ? 1.0 : step(.000025, dot(glass, glass));
+        }
+    }
+    if (rounded && basisX.w < 0.0) {
+        // A hull has no walls apart from its artwork, so it wears its damage over it, as faintly as they do.
+        int code = int(-1.0 - basisX.w);
+        int joint = 1 + (code >> 6) * 6;
+        layers.y = (code >> 2) & 15;
+        if (layers.y > 0) {
+            damage = vec3(unitDamageProjection(position, normal, u_unitMaterials[joint]), u_unitMaterials[joint + 5].y);
         }
     }
     lightPosition = light;

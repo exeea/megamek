@@ -117,16 +117,25 @@ final class MeepleAnimator {
         float horizontal = unit.part() >= 0 ? 1 : BoardGeometry.unitScale();
         var position = ground.cpy();
         boolean whole = unit.part() < 0 && unit.footprint().size() > 1;
+        boolean rounded = MeepleVisual.rounded(root);
         if (whole) {
             // Its image covers the footprint: a DropShip's stitched sections each lie on their hex.
             var layout = UnitFootprint.layout(unit.location().coords(), unit.footprint(), unit.location().facing() * 60);
-            horizontal = UnitFootprint.imageScale(layout, unit.image());
+            horizontal = UnitFootprint.imageScale(layout, unit.image().icon());
             position.add(new Vector3(layout.offsetX(), layout.offsetY(), 0).rotate(Vector3.Z, unit.location().facing() * 60 - facing));
+            if (rounded && unit.image().shape() == MeepleHull.Shape.SPHEROID) {
+                // Its body comes from another picture, a side view: stand it on the ship in the stitched one, as wide.
+                var art = UnitFootprint.artOval(unit.image());
+                position.add(new Vector3(art.x() * horizontal, art.y() * horizontal, 0).rotate(Vector3.Z, -facing));
+                horizontal *= Math.min(art.major(), art.minor()) / root.parts.getFirst().range.halfExtents.x;
+            }
         }
         var family = unit.model() == null || unit.model().state() == null ? UnitFamilyScale.DEFAULT
               : unit.model().state().structure().family().forUnit(unit);
         if (!whole) { horizontal *= family.meepleScale(); }
-        float vertical = height * BoardGeometry.level() * BoardGeometry.unitHeightScale() / MeepleVisual.HEIGHT
+        // A hull has a shape of its own in all three directions, which its occupied levels would squash.
+        float vertical = rounded ? horizontal * BoardGeometry.unitHeightScale()
+              : height * BoardGeometry.level() * BoardGeometry.unitHeightScale() / MeepleVisual.HEIGHT
               * family.meepleScale() * meepleHeightScale(unit, family);
         // A fall tips the token over onto the side it fell on, turned only as the posture says (UnitMotion.Posture#turn):
         // it never spins. It gets up as an articulated body does. Overhead it stands, readable.
