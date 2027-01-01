@@ -50,7 +50,7 @@ public final class GpuStandee {
     }
 
     /** Standee and unit meshes use unsigned short indices. Board meshes may have larger indices. */
-    private static final class Writer implements BoardMeshWriter {
+    static final class Writer implements BoardMeshWriter {
         private final FloatArray vertices = new FloatArray();
         private final ShortArray indices = new ShortArray();
 
