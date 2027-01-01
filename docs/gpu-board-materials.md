@@ -22,6 +22,11 @@ A material named `terrain/surfaces/grassland-ground` is
 | `<name>_emission.png` | Emission colour (sRGB). |
 | `<name>_sss.png` | Subsurface scattering strength (R). |
 
+Maps have at most 8 bits per channel, the depth `MaterialPixels` decodes. Materials with an identical map share one
+file: a `.tres` may name another material's map (`../common/safety-yellow_normal.png`), and
+`GpuMaterialMaps.modelMap` packs it with the factors of the material that draws it. The albedo always stays beside its
+`.tres`, since a model's base colour identifies its material.
+
 A material uses only the maps its resource names. `GodotMaterial` reads the resource:
 Material Maker's `format=2` text and the Godot 4 editor's `format=3` text (quoted ids,
 `uid`, `res://` paths) both work. A `res://` path is relative to the textures folder, so open

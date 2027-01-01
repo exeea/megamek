@@ -604,13 +604,14 @@ final class VulkanTextures {
     }
 
     /** Decode a board material with its declared channel packing, or an ordinary glTF image as authored. */
-    private static GpuMaterialMaps.Layout pixels(ByteBuffer target, RigidGlb.Image image, int usage) {
+    private static GpuMaterialMaps.Layout pixels(ByteBuffer target, VulkanModel.Material m, RigidGlb.Image image, int usage) {
         if (image == null) {
             for (int at = 0; at < target.capacity(); at += 4) { target.putInt(at, -1); }
             return null;
         }
+        var base = m.albedo() == null || m.albedo().file() == null ? null : new File(m.albedo().file());
         var map = image.file() == null ? null
-              : GpuMaterialMaps.modelMap(new File(image.file()), usage, GpuMaterialMaps.boardTextures());
+              : GpuMaterialMaps.modelMap(base, new File(image.file()), usage, GpuMaterialMaps.boardTextures());
         var source = map == null ? decode(image) : GpuMaterialMaps.packPixels(map.material(), map.layout());
         boolean srgb = usage == ModelTexture.USAGE_DIFFUSE || usage == ModelTexture.USAGE_EMISSIVE;
         target.put(0, GpuLinearImage.resize(source, SIZE, SIZE, srgb, false));
@@ -646,10 +647,10 @@ final class VulkanTextures {
         }
         var rgba = new byte[SIZE * SIZE * 4];
         int usage = VulkanModel.Material.EMISSION_MAP.equals(m.id()) ? ModelTexture.USAGE_EMISSIVE : ModelTexture.USAGE_DIFFUSE;
-        var layout = pixels(ByteBuffer.wrap(rgba), m.albedo(), usage);
+        var layout = pixels(ByteBuffer.wrap(rgba), m, m.albedo(), usage);
         if (m.height() != null && layout != GpuMaterialMaps.Layout.COLOR_HEIGHT) {
             // HEIGHT applies the authored inversion. Filter height linearly, independently of colour coverage.
-            pixels(scratch, m.height(), ModelTexture.USAGE_HEIGHT);
+            pixels(scratch, m, m.height(), ModelTexture.USAGE_HEIGHT);
             for (int at = 0; at < rgba.length; at += 4) { rgba[at + 3] = scratch.get(at); }
         }
         standard.write(standard.color, slot, layout == GpuMaterialMaps.Layout.COLOR_HEIGHT || m.height() != null
@@ -659,8 +660,8 @@ final class VulkanTextures {
 
     private ByteBuffer[] finish(int slot, VulkanModel.Material m, ByteBuffer auxiliary) {
         var base = standard.layer(standard.finish, 0, slot);
-        pixels(base, m.finish(), ModelTexture.USAGE_METALLIC_ROUGHNESS);
-        pixels(auxiliary, m.occlusion(), ModelTexture.USAGE_AMBIENT);
+        pixels(base, m, m.finish(), ModelTexture.USAGE_METALLIC_ROUGHNESS);
+        pixels(auxiliary, m, m.occlusion(), ModelTexture.USAGE_AMBIENT);
         boolean ambientTransmission = m.canopy() && m.occlusion() != null;
         byte scatter = (byte) Math.round(255 * m.scatter());
         for (int at = 0; at < base.capacity(); at += 4) {
@@ -670,7 +671,7 @@ final class VulkanTextures {
         ByteBuffer[] directions = null;
         List<ByteBuffer> chain;
         if (m.normal() != null) {
-            pixels(auxiliary, m.normal(), ModelTexture.USAGE_NORMAL);
+            pixels(auxiliary, m, m.normal(), ModelTexture.USAGE_NORMAL);
             // Keep the mean direction unit length before dropping Z.
             // The model path box-filters roughness independently through the last mip.
             var mips = GpuAssets.mipmaps(List.of(auxiliary, base), SIZE, SIZE, new int[] { -1, 1 }, LEVELS - 1);

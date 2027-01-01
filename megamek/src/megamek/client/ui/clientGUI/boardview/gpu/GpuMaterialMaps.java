@@ -220,6 +220,16 @@ final class GpuMaterialMaps {
     record ModelMap(GodotMaterial material, Layout layout) { }
 
     /**
+     * The layout of a model's {@code image} beside its base colour {@code base}, which names the board material. Its
+     * .tres may share another material's map, which then packs with this material's factors, not with its owner's.
+     */
+    static ModelMap modelMap(File base, File image, int usage, File textures) {
+        var material = base == null ? null : boardMaterial(base, textures);
+        var layout = material == null ? null : layout(material, image.getAbsoluteFile(), usage, textures);
+        return layout == null ? modelMap(image, usage, textures) : new ModelMap(material, layout);
+    }
+
+    /**
      * When a model's image is a map of a board material in {@code textures} (Material Maker names it
      * {@code <name>_<map>.png} beside {@code <name>.tres}), the layout its glTF role ({@code usage}) takes, exactly as
      * the board's own draws take it; otherwise null, and the image loads as it is.
@@ -245,8 +255,19 @@ final class GpuMaterialMaps {
             LOGGER.warn("Model maps load as they are: unreadable board material {}: {}", resource, error.getMessage());
             return null;
         }
+        Layout layout = layout(material, path, usage, textures);
+        if (layout == null) {
+            // A subsequent edit can give this image a role in the material.
+            recordSources(material);
+            return null;
+        }
+        return new ModelMap(material, layout);
+    }
+
+    /** The layout {@code material} gives its map {@code path} in a glTF role, or null when it has no such map there. */
+    private static Layout layout(GodotMaterial material, File path, int usage, File textures) {
         String name = name(material, textures);
-        Layout layout = switch (usage) {
+        return switch (usage) {
             case ModelTexture.USAGE_DIFFUSE -> same(path, material.albedo()) ? colorLayout(name) : null;
             case ModelTexture.USAGE_NORMAL -> same(path, material.normal()) ? normalLayout(name) : null;
             case ModelTexture.USAGE_AMBIENT -> same(path, material.occlusion()) || same(path, material.roughnessMap())
@@ -255,12 +276,6 @@ final class GpuMaterialMaps {
             case ModelTexture.USAGE_HEIGHT -> same(path, material.heightmap()) ? Layout.HEIGHT : null;
             default -> null;
         };
-        if (layout == null) {
-            // A subsequent edit can give this image a role in the material.
-            recordSources(material);
-            return null;
-        }
-        return new ModelMap(material, layout);
     }
 
     private static boolean same(File path, File map) {

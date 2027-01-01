@@ -678,6 +678,26 @@ class GpuBoardMaterialsTest {
               root), "Images outside the board's materials load as they are");
     }
 
+    @Test
+    void aSharedMapPacksWithTheFactorsOfTheMaterialThatDrawsIt() throws Exception {
+        File root = textures.toFile();
+        File owner = textures.resolve("terrain/surfaces/test_albedo.png").toFile();
+        File normal = textures.resolve("terrain/surfaces/test_normal.png").toFile();
+        BoardMaterialFiles.plain(textures, "structures/borrower", new BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB));
+        Path folder = textures.resolve("structures");
+        BoardMaterialFiles.tres(folder, "borrower", "normal", "normal_scale=0.5");
+        Path resource = folder.resolve("borrower.tres");
+        Files.writeString(resource, Files.readString(resource).replace("normal_scale = 1.0\n", "")
+              .replace("borrower_normal.png", "../terrain/surfaces/test_normal.png"));
+        var shared = GpuMaterialMaps.modelMap(folder.resolve("borrower_albedo.png").toFile(), normal, ModelTexture.USAGE_NORMAL, root);
+        assertEquals("structures/borrower", GpuMaterialMaps.name(shared.material(), root));
+        assertEquals(.5f, shared.material().normalScale());
+        assertEquals(GpuMaterialMaps.Layout.NORMAL, shared.layout());
+        var own = GpuMaterialMaps.modelMap(owner, normal, ModelTexture.USAGE_NORMAL, root);
+        assertEquals("terrain/surfaces/test", GpuMaterialMaps.name(own.material(), root));
+        assertEquals(GpuMaterialMaps.Layout.NORMAL_OCCLUSION, own.layout());
+    }
+
     /** The shipped data: every material reads, names existing maps and is catalogued exactly once. */
     @Test
     void shippedMaterialsAreCompleteAndCatalogued() throws Exception {
