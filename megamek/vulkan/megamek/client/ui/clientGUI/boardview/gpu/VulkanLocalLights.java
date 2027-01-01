@@ -13,7 +13,7 @@ import org.megamek.render.math.Vector3;
 import org.megamek.render.vulkan.VulkanMaterials;
 
 /**
- * A board cell references one installed list. Molten lights can move within their reserved reach.
+ * A board cell references one installed list. Molten and burning lights can move within their reserved reach.
  * A separate small grid bins the current effects without rebuilding the board's list.
  */
 final class VulkanLocalLights {
@@ -46,9 +46,12 @@ final class VulkanLocalLights {
         colours.add(swatch(c.x, c.y, c.z, kind == Kind.VOLUME ? -source.power() : source.power()));
     }
 
-    // The molten points are a single contiguous range at the end of the board light list.
+    // The molten points are a single contiguous range behind the still ones, the burning hexes' another at the end.
     private GpuLavaMotion melt;
     private int firstMolten = Integer.MAX_VALUE;
+    private int firstFire;
+    /** How much farther than at rest a burning hex's light reaches when its flames leap highest. */
+    private static final float FLICKER = .12f;
 
     void addMelt(GpuLavaLighting.Source source, GpuLavaMotion motion, BoardScene.Tile tile, BoardFlow.Current current) {
         if (melt == null) {
@@ -73,6 +76,11 @@ final class VulkanLocalLights {
 
     /** One prefix sum over the board, then write the immutable lists straight into the surface buffer. */
     Visibility pack(BoardScene scene, VulkanTextures textures, float[] terrain) {
+        firstFire = points.size;
+        for (int i = 0; i < scene.tiles().size(); i++) {
+            var tile = scene.tiles().get(i);
+            if (tile.fireSmoke().fire() > 0) { add(GpuLavaLighting.fire(i, tile), Kind.DISK); }
+        }
         if (points.size == 0) { return null; }
         float lightsPerTile = (float) colours.size / (scene.width() * scene.height());
         float scale = Math.max(1, Math.min(4, (float) Math.sqrt(12 * lightsPerTile))) / BoardGeometry.width();
@@ -113,21 +121,35 @@ final class VulkanLocalLights {
         terrain[grid + 1] = height;
         terrain[grid + 2] = scale;
         terrain[grid + 3] = index / 4;
-        return new Visibility(scene, sources / STRIDE, owners.toArray());
+        return new Visibility(scene, sources / STRIDE, owners.toArray(), firstFire, Arrays.copyOfRange(points.items, firstFire, points.size));
     }
 
     /** Keep the spatial index immutable. The client's line-of-sight changes only a bit per installed vector. */
     static final class Visibility {
-        private final int width, height, first;
+        private final int width, height, first, firstFire;
         private final int[] owners;
+        private final float[] fires, flickering;
         private BoardFieldOfView field;
         private int[] mask;
 
-        private Visibility(BoardScene scene, int first, int[] owners) {
+        private Visibility(BoardScene scene, int first, int[] owners, int firstFire, float[] fires) {
             width = scene.width();
             height = scene.height();
             this.first = first;
             this.owners = owners;
+            this.firstFire = firstFire;
+            this.fires = fires;
+            flickering = fires.clone();
+        }
+
+        /** The light of every burning hex grows and shrinks with its flames. */
+        void flicker(VulkanMaterials materials, float seconds, boolean animated) {
+            if (fires.length == 0) { return; }
+            for (int i = 0; i < fires.length; i += STRIDE) {
+                int tile = owners[(firstFire + i) / STRIDE];
+                flickering[i + 3] = fires[i + 3] * (1 + FLICKER * GpuLavaLighting.flicker(seconds, tile));
+            }
+            materials.movingLights(first * STRIDE + firstFire, flickering, fires.length, animated);
         }
 
         int[] hidden(BoardFieldOfView next) {
@@ -218,7 +240,8 @@ final class VulkanLocalLights {
             float y = 1 - points.items[i + 1] * scale;
             float size = scale * Math.abs(points.items[i + 3]);
             float reach = 2.001f * size;
-            if (point >= firstMolten) { reach += GpuLavaMotion.LIGHT_TRAVEL * size; }
+            if (point >= firstFire) { reach *= 1 + FLICKER; }
+            else if (point >= firstMolten) { reach += GpuLavaMotion.LIGHT_TRAVEL * size; }
             if (points.items[i + 3] < 0) {
                 i += STRIDE;
                 float dx = points.items[i] - points.items[point];

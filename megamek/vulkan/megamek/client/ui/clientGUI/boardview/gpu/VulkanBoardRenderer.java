@@ -856,8 +856,9 @@ final class VulkanBoardRenderer implements BiConsumer<VkCommandBuffer, VulkanTar
         flashes.write(materials, hidden, combat == null ? List.of() : combat.lights(), combat == null ? null : combat.shadows,
               MathUtils.lerp(1, GpuAttackEffects.DAY_LIGHT, daylight));
         if (melt != null && melt.lights.size > 0) {
-            materials.thermalLights(melt.lightOffset, melt.lights.items, melt.lights.size, wavePixels > 0);
+            materials.movingLights(melt.lightOffset, melt.lights.items, melt.lights.size, wavePixels > 0);
         }
+        if (lights != null) { lights.flicker(materials, seconds, !eid && !board.tactical()); }
         units.searchlights.write(materials);
         weather.storm.illuminate(materials);
         if (waterEffects && !eid && !tacticalShadow && atmosphere.gravity() > 0) {

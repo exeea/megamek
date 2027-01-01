@@ -42,7 +42,8 @@ above the fuel (3.75 for inferno). Smoke can rise eight levels. The next board s
 
 - Patches of fuel feed rising tongues that curl and break apart. Hot cores emit pale yellow light and cooler
   edges glow orange. The shader adds a flickering warm reflection at the first opaque surface inside the fire.
-  Smoke between that surface and the camera attenuates the reflection.
+  Smoke between that surface and the camera attenuates the reflection. The light on everything around the hex is a
+  [local light](gpu-magma.md) and wavers too.
 - Soot develops as the flame cools, leaving the base visible from overhead. Standalone smoke fills the space
   between neighboring sources near the ground. Both spread from a radius of 0.6 hex widths to 2.4 times that
   radius. Density falls off quadratically with height. Turbulence opens gaps between the billows, and short

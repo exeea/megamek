@@ -345,7 +345,6 @@ final class VulkanScene implements VulkanGround.Sink, VulkanProps.Sink, VulkanRo
                 // Authored buildings retain the original membership of their collapsed slices.
                 GpuAuthoredBuilding.hexes(scene, tile.cover().reference()).forEach(at -> unpowered.set(scene.index(at)));
             }
-            if (tile.fireSmoke().fire() > 0) { lights.add(GpuLavaLighting.fire(i, tile), VulkanLocalLights.Kind.DISK); }
             if (tile.liquid().volcanic() && !tile.liquid().molten()) {
                 lights.add(GpuLavaLighting.lava(i, tile, assets), VulkanLocalLights.Kind.DISK);
             }

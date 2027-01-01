@@ -1,10 +1,15 @@
 /* Copyright (C) 2026 The MegaMek Team. SPDX-License-Identifier: GPL-3.0-or-later */
 package megamek.client.ui.clientGUI.boardview.gpu;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
+import megamek.common.NuclearDetonation;
+import megamek.common.board.Coords;
 import org.junit.jupiter.api.Test;
 import org.megamek.render.math.Vector3;
 
@@ -64,6 +69,45 @@ class GpuLavaLightingTest {
         }
         // The beam crosses ten hexes: its capsule covers far more cells than the two at its ends.
         assertTrue(beamCells >= 20, "The beam is listed all along its length: " + beamCells + " cells");
+    }
+
+    @Test
+    void firesWaverInTheirOwnTimeAndNeverFlash() {
+        float previous = GpuLavaLighting.flicker(0, 7), lowest = 1, highest = -1, apart = 0;
+        for (int frame = 1; frame <= 3600; frame++) {
+            float now = GpuLavaLighting.flicker(frame / 60f, 7);
+            assertTrue(Math.abs(now - previous) < .2f, "A fire's light moves smoothly from frame to frame");
+            lowest = Math.min(lowest, now);
+            highest = Math.max(highest, now);
+            apart = Math.max(apart, Math.abs(now - GpuLavaLighting.flicker(frame / 60f, 8)));
+            previous = now;
+        }
+        assertTrue(lowest >= -1 && highest <= 1, "The lights stay within the reach they are binned for");
+        assertTrue(highest - lowest > 1 && apart > .5f, "It can be seen, and neighbours do not waver as one");
+    }
+
+    /** The map of a fireball's shadows holds for one place and one reach: a light that left them would need a new one every frame. */
+    @Test
+    void burningFuelWaversWithoutLeavingItsShadows() {
+        var blasts = new GpuArtilleryBlast();
+        blasts.detonateNuclear(new Vector3(50, -60, 0), NuclearDetonation.explosion(new UUID(1, 3), 0, new Coords(3, 3), 0, 100, 2).stats(), 2,
+              NuclearDetonation.Kind.EXPLOSION);
+        var seen = new ArrayList<GpuLavaLighting.Source>();
+        for (int frame = 0; frame < 120; frame++) {
+            blasts.advance(1 / 60f);
+            blasts.lights(seen);
+        }
+        assertEquals(120, seen.size());
+        int sinking = 0;
+        for (int i = 1; i < seen.size(); i++) {
+            var light = seen.get(i);
+            assertTrue(light.fireball());
+            assertEquals(50, light.position().x);
+            assertEquals(-60, light.position().y);
+            assertEquals(seen.getFirst().reach(), light.reach());
+            if (light.position().z < seen.get(i - 1).position().z) { sinking++; }
+        }
+        assertTrue(sinking > 5, "The flames duck as they climb");
     }
 
     /** The least distance on the board plane from a sampled cell square to a segment. */

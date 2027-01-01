@@ -1190,7 +1190,10 @@ final class GpuArtilleryBlast {
                 float size = fire(blast), t = Math.max(0, fireClock(blast)), cool = Math.clamp(t / 4, 0, 1);
                 // Dark as long as a fuel-air round's mist only spreads, for its shadows to be ready when that lights.
                 float power = t == 0 ? 0 : .8f * Math.min(1, .2f + 1.6f * t) * (float) Math.exp(-t / 2.2f);
-                into.add(new GpuLavaLighting.Source(-1, blast.ground.cpy().add(0, 0, BoardRelief.metres(size * (18 + 14 * t))), power,
+                // Its shadows waver with its height. Sideways or farther out it would need a new map of them (GpuBlastShadows).
+                float flicker = GpuLavaLighting.flicker(blast.seconds, blast.drawSeed);
+                power *= 1 + .2f * flicker;
+                into.add(new GpuLavaLighting.Source(-1, blast.ground.cpy().add(0, 0, BoardRelief.metres(size * (18 + 14 * t) * (1 + .12f * flicker))), power,
                       FIRELIGHT.cpy().lerp(EMBERLIGHT, cool), BoardRelief.metres(110 * (float) Math.sqrt(size)), null, BoardRelief.metres(13 * (float) Math.sqrt(size))));
             }
             if (!nuclear(blast)) { continue; }

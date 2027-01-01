@@ -42,6 +42,15 @@ final class GpuLavaLighting {
         return new Source(index, flames, .32f + .13f * tile.fireSmoke().fire(), FIRE, BoardGeometry.width());
     }
 
+    /**
+     * How high a fire's flames leap at a moment, from -1 to 1, every seed's in its own time. Its quick part is the small
+     * one, so that a fire's light wavers and never flashes.
+     */
+    static float flicker(float seconds, int seed) {
+        float row = 2 * (seed & 0xffff), phase = .37f * (seed & 0xff);
+        return 1.4f * BoardRelief.noise(2.3f * seconds + phase, row) + .6f * BoardRelief.noise(6.1f * seconds + phase, row + 1) - 1;
+    }
+
     static Source lava(int index, BoardScene.Tile tile, GpuAssets assets) {
         var point = BoardGeometry.center(tile.coords(), tile.elevation());
         boolean molten = tile.liquid().molten();

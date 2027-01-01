@@ -218,7 +218,10 @@ it with 8 (`PPC_CHARGE_LIGHT`). Against the sun all these effects shine 2.5 time
 (`DAY_LIGHT`), or nobody would see them. A laser's or PPC's lights scale linearly with its
 positive damage at the shot's range in hexes against these, 5 and 10, held between
 0.4 and 3 times (`GpuAttackEffects.beamScale`); weapons without positive damage keep
-the reference power. PPC arcs and TAG lines do not light. The list grows with the
+the reference power. PPC arcs and TAG lines do not light. Fires waver
+(`GpuLavaLighting.flicker`), each in its own time and never fast enough to flash. Each frame writes the light of a
+burning hex with up to 12 % more or less reach (`VulkanLocalLights.Visibility.flicker`), as the molten lights' places,
+so the shader does nothing more for it. Burning fuel wavers in power and height. The list grows with the
 emitters, within its packed texture capacity, and is rebuilt and uploaded only when
 the visible emitters change. The
 same environment attribute reaches terrain, units, buildings, props and water without
@@ -283,6 +286,9 @@ of a map depend on the reach of the light, not on the size of the board.
   fireball's top and for its foot, a quarter of the way up: what lies below only grazes the ground. The maps follow the frame's effect lights in the storage buffer.
 - **Each pixel**: `blastVisibility` reads the four nearest cells. A point between the two heights sees part of the
   fireball, which softens the edges.
+
+A light that moves sideways or reaches farther needs a new map, so burning fuel wavers in power and height alone: its
+shadows grow and shrink with it.
 
 The ground within half a hex of the fireball's middle casts no shadow, and neither do buildings inside the fireball,
 trees, units and props. Shading every broad light as well more than doubled the lights' cost on a burning board at 4K
