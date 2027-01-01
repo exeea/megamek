@@ -416,10 +416,7 @@ final class VulkanUnits implements AutoCloseable {
         page.pack(pages.size() == 1 ? baseArtwork : new VulkanArtwork(), counts, needed, symbols, contact, roster,
               scene.tiles().size() + 1, transitions.length / 4, pages);
         runs.addAll(page.runs);
-        for (var group : page.groups.values()) {
-            groups.add(group);
-            if (group.icon != null) { groups.add(group.icon); }
-        }
+        for (var group : page.groups.values()) { groups.addAll(group.variants()); }
         if (sensors == null) { sensors = page.groups.get(contact); }
         for (var unit : roster) {
             var image = image(unit);
@@ -720,7 +717,6 @@ final class VulkanUnits implements AutoCloseable {
                 float ghost = destroyed ? playback.ghost(unit, death, rebuilt) : 0;
                 if (destroyed && ghost == 0) { continue; }
                 var group = assigned.get(unit);
-                if (tactical && group != null && group.icon != null) { group = group.icon; }
                 if (facing != null && unit != placing && !destroyed) {
                     unit = facing.pose(unit);
                 }
@@ -728,6 +724,7 @@ final class VulkanUnits implements AutoCloseable {
                 var shift = stackOffsets[i];
                 var travel = UnitPlacement.travel(scene, unit, playback, shift);
                 if (arriving) { travel = cues.walkOn(scene, unit, travel); }
+                if (group != null) { group = group.shown(tactical, travel.sample().airborne(unit)); }
                 float built = rebuilt ? playback.built() : 1;
                 if (cues != null && unit != placing) {
                     built = Math.min(built, UnitPlayback.materialized(cues.materializeStart(unit.id())));
@@ -926,9 +923,7 @@ final class VulkanUnits implements AutoCloseable {
                 return;
             }
             // Match the flat icon in unit.vert. Hidden walls must neither raise the cap nor take a perspective pick.
-            for (var part : instance.joint(MeepleVisual.ROOT).parts) {
-                part.enabled(!tactical || MeepleVisual.ARTWORK.equals(part.material()));
-            }
+            MeepleVisual.show(instance.joint(MeepleVisual.ROOT), tactical, airborne);
             var placement = travel.placement();
             if (resting && !waiting) { UnitPlacement.pit(scene, tile, surfaces, position); }
             var anchor = MeepleAnimator.place(group.model, instance, placement, travel.sample(),
@@ -1191,13 +1186,14 @@ final class VulkanUnits implements AutoCloseable {
             return new Drawn(preview, previewAssembly, ghostTransform);
         }
         for (var page : pages) {
-            var group = page.groups.get(unit.image());
-            if (group == null) { continue; }
-            if (tactical && group.icon != null) { group = group.icon; }
-            for (int i = 0; i < group.used; i++) {
-                var shown = group.shown[i];
-                if (shown.id() == unit.id() && shown.part() == unit.part()) {
-                    return new Drawn(group, group.assemblies[i], group.active[i].transform);
+            var base = page.groups.get(unit.image());
+            if (base == null) { continue; }
+            for (var group : base.variants()) {
+                for (int i = 0; i < group.used; i++) {
+                    var shown = group.shown[i];
+                    if (shown.id() == unit.id() && shown.part() == unit.part()) {
+                        return new Drawn(group, group.assemblies[i], group.active[i].transform);
+                    }
                 }
             }
         }

@@ -1,6 +1,7 @@
 /* Copyright (C) 2026 The MegaMek Team. SPDX-License-Identifier: GPL-3.0-or-later */
 package megamek.client.ui.clientGUI.boardview.gpu;
 
+import jakarta.annotation.Nullable;
 import org.megamek.render.math.BoundingBox;
 import org.megamek.render.math.MathUtils;
 import org.megamek.render.math.Matrix4;
@@ -12,6 +13,7 @@ import org.megamek.render.math.Vector3;
 final class MeepleVisual {
     static final String ROOT = "meeple";
     static final String ARTWORK = "meeple-artwork";
+    private static final String PAINT = "paint";
     static final float HEIGHT = 32;
     /** The depth interval reserved for flat artwork by the tactical Vulkan shader. */
     static final float ICON_DEPTH = .001f;
@@ -54,14 +56,14 @@ final class MeepleVisual {
             if (hull.underside() != null) {
                 root.parts.add(part("underside", hull.underside(), paint.r * UNDERSIDE, paint.g * UNDERSIDE, paint.b * UNDERSIDE));
             }
-            if (hull.gear() != null) { root.parts.add(part("paint", hull.gear(), paint.r, paint.g, paint.b)); }
+            if (hull.gear() != null) { root.parts.add(part(PAINT, hull.gear(), paint.r, paint.g, paint.b)); }
             return pose;
         }
         var cutout = GpuStandee.build(pixels, HEIGHT);
         if (cutout != null) {
             var rgb = cutout.paint();
             root.parts.add(part(ARTWORK, cutout.front(), 1, 1, 1));
-            root.parts.add(part("paint", cutout.walls(), rgb[0], rgb[1], rgb[2]));
+            root.parts.add(part(PAINT, cutout.walls(), rgb[0], rgb[1], rgb[2]));
             root.parts.add(part("underside", cutout.back(), rgb[0] * UNDERSIDE, rgb[1] * UNDERSIDE, rgb[2] * UNDERSIDE));
         }
         return pose;
@@ -79,18 +81,39 @@ final class MeepleVisual {
         return !root.parts.isEmpty() && root.parts.getFirst().range.halfExtents.z > 0;
     }
 
+    /** The landing gear, always a token's last part; {@code null} for a token without any. */
+    static @Nullable UnitPose.Part gear(UnitPose.Joint root) {
+        if (!rounded(root)) { return null; }
+        var last = root.parts.getLast();
+        return PAINT.equals(last.material()) ? last : null;
+    }
+
+    /**
+     * Enables the parts that are drawn now, so picking and casualties match them: only the flat icon in the tactical
+     * view, and no landing gear in the air.
+     */
+    static void show(UnitPose.Joint root, boolean tactical, boolean airborne) {
+        var gear = gear(root);
+        for (var part : root.parts) {
+            boolean retracted = airborne && part == gear;
+            part.enabled(tactical ? ARTWORK.equals(part.material()) : !retracted);
+        }
+    }
+
     /** Both caps have the same outline. Only the lower visible one can touch the ground. */
     static float bottom(UnitPose.Joint root, Matrix4 placement) {
         if (root.parts.isEmpty()) { return 0; }
         var m = placement.val;
         float x = m[Matrix4.M20], y = m[Matrix4.M21], z = m[Matrix4.M22];
         if (rounded(root)) {
-            // A hull stands level on the ground, where its box is exact. In the air it only needs to be close.
+            // A hull stands level on the ground, where its box is exact. In the air it only needs to be close. Its boxes
+            // reach down to Z = 0 even without the gear, so it does not drop as the gear retracts.
             float lowest = Float.POSITIVE_INFINITY;
             for (var part : root.parts) {
                 var box = part.range;
-                lowest = Math.min(lowest, x * box.center.x + y * box.center.y + z * box.center.z - Math.abs(x) * box.halfExtents.x
-                      - Math.abs(y) * box.halfExtents.y - Math.abs(z) * box.halfExtents.z);
+                float middle = (box.center.z + box.halfExtents.z) / 2;
+                lowest = Math.min(lowest, x * box.center.x + y * box.center.y + z * middle - Math.abs(x) * box.halfExtents.x
+                      - Math.abs(y) * box.halfExtents.y - Math.abs(z) * middle);
             }
             return lowest;
         }

@@ -16,13 +16,13 @@ import org.megamek.render.math.Vector3;
  */
 final class MeepleHull {
     /** How a picture becomes a token. {@link #FLAT} is the ordinary cutout. */
-    enum Shape { FLAT, SPHEROID, AERODYNE, LANDED_AERODYNE }
+    enum Shape { FLAT, SPHEROID, AERODYNE }
 
     /**
      * @param top       the surface that shows the artwork
      * @param belly     an Aerodyne's lower surface, which shows it darkened; {@code null} for a spheroid
      * @param underside a spheroid's flat, plain base; {@code null} for an Aerodyne
-     * @param gear      a landed Aerodyne's legs; {@code null} for the others
+     * @param gear      an Aerodyne's legs, drawn only while it is landed; {@code null} for a spheroid
      */
     record Body(GpuStandee.Part top, @Nullable GpuStandee.Part belly, @Nullable GpuStandee.Part underside,
           @Nullable GpuStandee.Part gear) { }
@@ -64,8 +64,7 @@ final class MeepleHull {
         return switch (shape) {
             case FLAT -> null;
             case SPHEROID -> spheroid(pixels);
-            case AERODYNE -> new Swell(pixels).body(false);
-            case LANDED_AERODYNE -> new Swell(pixels).body(true);
+            case AERODYNE -> new Swell(pixels).body();
         };
     }
 
@@ -320,10 +319,10 @@ final class MeepleHull {
             }
         }
 
-        @Nullable Body body(boolean landed) {
+        @Nullable Body body() {
             if (peak == 0) { return null; }
-            float waterline = peak * BELLY + (landed ? GEAR_LENGTH * proportion : 0);
-            return new Body(surface(waterline, 1), surface(waterline, -BELLY), null, landed ? gear(waterline) : null);
+            float waterline = peak * BELLY + GEAR_LENGTH * proportion;
+            return new Body(surface(waterline, 1), surface(waterline, -BELLY), null, gear(waterline));
         }
 
         /** One side of the hull: {@code rise} is its height above the waterline as a share of the swell, negative below. */

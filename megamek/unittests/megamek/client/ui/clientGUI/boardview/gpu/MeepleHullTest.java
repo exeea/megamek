@@ -20,6 +20,7 @@ import megamek.common.board.Coords;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.megamek.render.FloatArray;
 import org.megamek.render.IntArray;
 import org.megamek.render.math.BoundingBox;
@@ -94,11 +95,13 @@ class MeepleHullTest {
         assertTrue(edges.values().stream().allMatch(count -> count == 0), "The hull has open edges");
     }
 
-    /** Landing gear runs up inside the hull, where a cut fills both only once, so its ends cannot be measured alone. */
+    /** In the air: landing gear runs up inside the hull, where a cut fills both only once, so its ends cannot be measured alone. */
     @ParameterizedTest
-    @EnumSource(value = MeepleHull.Shape.class, names = { "SPHEROID", "AERODYNE" })
+    @EnumSource(value = MeepleHull.Shape.class, names = "FLAT", mode = EnumSource.Mode.EXCLUDE)
     void aDestroyedHullBreaksIntoSolidPieces(MeepleHull.Shape shape) {
         var root = MeepleVisual.build(shaped(shape)).joint(MeepleVisual.ROOT);
+        MeepleVisual.show(root, false, true);
+        root.parts.removeIf(part -> !part.enabled());
         float whole = MeepleShatterTest.volume(MeepleShatterTest.triangles(root), Vector3.Zero);
         var pieces = MeepleShatter.cutter(root, Vector3.Z, 4, 271).get().pieces().children;
         assertTrue(pieces.size() >= 8);
@@ -158,13 +161,46 @@ class MeepleHullTest {
     }
 
     @Test
-    void onlyALandedAerodyneStandsOnItsGear() {
-        var flying = MeepleHull.build(plane(1), MeepleHull.Shape.AERODYNE);
-        var landed = MeepleHull.build(plane(1), MeepleHull.Shape.LANDED_AERODYNE);
-        assertNull(flying.gear());
-        assertEquals(0, lowest(flying.belly()), .001f);
-        assertEquals(0, lowest(landed.gear()), .001f);
-        assertTrue(lowest(landed.belly()) > 4);
+    void anAerodyneStandsOnItsGear() {
+        var hull = MeepleHull.build(plane(1), MeepleHull.Shape.AERODYNE);
+        assertEquals(0, lowest(hull.gear()), .001f);
+        assertTrue(lowest(hull.belly()) > 4);
+    }
+
+    /** A ship that takes off ends its move in the air, but its replay starts on the ground, and the other way round. */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void theGearFollowsTheReplayAndNotTheEndOfTheMove(boolean endsAirborne) {
+        var image = shaped(MeepleHull.Shape.AERODYNE);
+        var model = GpuUnitModel.meeple(image);
+        var instance = new GpuUnitInstance(model);
+        var root = instance.joint(MeepleVisual.ROOT);
+        var gear = MeepleVisual.gear(root);
+        assertSame(root.parts.getLast(), gear);
+        float[] hullHeight = new float[2];
+        for (var state : List.of(BoardScene.AeroState.LANDED, BoardScene.AeroState.AIRBORNE)) {
+            var at = new BoardScene.Waypoint(new Coords(5, 5), 0, 0, null, state);
+            var unit = new BoardScene.Unit(1, -1, "Plane", at, image, false, null, 1, endsAirborne, null, 0);
+            boolean airborne = UnitMotion.Sample.STILL.airborne(unit);
+            MeepleVisual.show(root, false, airborne);
+            assertEquals(state == BoardScene.AeroState.LANDED, gear.enabled());
+            MeepleAnimator.place(model, instance, unit, UnitMotion.Sample.STILL, Vector3.Y, new Vector3(), 0);
+            hullHeight[airborne ? 1 : 0] = instance.transform.getTranslation(new Vector3()).z;
+        }
+        assertEquals(hullHeight[0], hullHeight[1], .001f, "The hull does not drop as the gear retracts");
+        MeepleVisual.show(root, true, false);
+        assertFalse(gear.enabled(), "The tactical view shows the flat icon alone");
+    }
+
+    @Test
+    void onlyAnAerodyneHasGearToRetract() {
+        for (var shape : MeepleHull.Shape.values()) {
+            var root = MeepleVisual.build(shaped(shape)).joint(MeepleVisual.ROOT);
+            assertEquals(shape == MeepleHull.Shape.AERODYNE, MeepleVisual.gear(root) != null);
+            MeepleVisual.show(root, false, true);
+            long hidden = root.parts.stream().filter(part -> !part.enabled()).count();
+            assertEquals(shape == MeepleHull.Shape.AERODYNE ? 1 : 0, hidden, "A flat token keeps its painted walls");
+        }
     }
 
     private static float lowest(GpuStandee.Part part) {
@@ -207,7 +243,7 @@ class MeepleHullTest {
         var icon = plane(1);
         var hull = icon.shaped(MeepleHull.Shape.AERODYNE, icon, icon);
         assertNotEquals(icon, hull);
-        assertNotEquals(hull, icon.shaped(MeepleHull.Shape.LANDED_AERODYNE, icon, icon));
+        assertNotEquals(hull, icon.shaped(MeepleHull.Shape.SPHEROID, icon, icon));
         assertNotEquals(hull, icon.shaped(MeepleHull.Shape.AERODYNE, plane(2), icon));
         assertEquals(hull, plane(1).shaped(MeepleHull.Shape.AERODYNE, plane(1), plane(1)));
         assertEquals(hull.hashCode(), plane(1).shaped(MeepleHull.Shape.AERODYNE, plane(1), plane(1)).hashCode());

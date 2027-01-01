@@ -427,7 +427,8 @@ transition on the conversion clock. Whole multi-hex tokens fit and center on the
 
 DropShips are solid hulls, not extruded icons (`MeepleHull`). A spheroid turns the outline of its small side-view sprite
 round an upright axis, with the artwork on the near half and mirrored on the far one. An Aerodyne puffs up its top-view
-sprite, thick at the hull and thin at the wings, and stands on landing gear when grounded. The outline comes from the
+sprite, thick at the hull and thin at the wings, and stands on landing gear when grounded. The gear follows the
+playback's landed or airborne state, not the end of the move (`MeepleVisual.show`). The outline comes from the
 unpainted sprite, so blue camouflage is never mistaken for engine glow. Artwork too gappy to turn keeps the flat token.
 Hulls keep their own proportions instead of stretching to their rules height, and body damage shows over their artwork.
 `BoardScene.Pixels` carries the hull's shape and its flat icon, which Tactical View draws and which sizes the hull.

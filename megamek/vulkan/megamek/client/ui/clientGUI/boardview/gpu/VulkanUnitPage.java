@@ -32,6 +32,8 @@ final class VulkanUnitPage {
         int used, required;
         /** The flat icon that stands in for a rounded hull in the tactical view, with a slot for each of its units. */
         Group icon;
+        /** The same hull without its landing gear, with a slot for each of its units. */
+        Group flying;
 
         Group(GpuUnitModel model, VulkanUnitRun run) {
             this.model = model;
@@ -41,6 +43,21 @@ final class VulkanUnitPage {
             assemblies = new VulkanUnitParts.Assembly[run.capacity];
             shown = new BoardScene.Unit[run.capacity];
             positions = new Vector3[run.capacity];
+        }
+
+        /** What stands for the unit now. Playback can lift off or land a unit that ended its move the other way. */
+        Group shown(boolean tactical, boolean airborne) {
+            if (tactical && icon != null) { return icon; }
+            return airborne && flying != null ? flying : this;
+        }
+
+        /** This group and those that can stand in for it. */
+        List<Group> variants() {
+            var result = new ArrayList<Group>(3);
+            result.add(this);
+            if (icon != null) { result.add(icon); }
+            if (flying != null) { result.add(flying); }
+            return result;
         }
     }
 
@@ -123,6 +140,14 @@ final class VulkanUnitPage {
                 symbols.put(kind, new Symbol(token.visual(), run));
             }
             if (kind != null || image == contact) { symbolDraws.set(run.draw); }
+        }
+        // These draw a part of a token already packed, so they follow the runs that number the artwork layers.
+        for (var group : groups.values()) {
+            var gear = MeepleVisual.gear(group.model.restPose().joint(MeepleVisual.ROOT));
+            if (gear == null) { continue; }
+            var run = group.run;
+            group.flying = new Group(group.model, new VulkanUnitRun(this, run.capacity, run.vertex, run.start,
+                  run.length - gear.count(), run.radius));
         }
         symbolsAndTokens = runs.size();
         models.append(this, vertices, indices);
