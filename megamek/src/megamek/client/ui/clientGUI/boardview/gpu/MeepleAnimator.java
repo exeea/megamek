@@ -110,6 +110,8 @@ final class MeepleAnimator {
         if (converting) {
             standing = MathUtils.lerp(standingHeight(conversion.event.before()), standingHeight(conversion.event.after()), conversion.progress());
         }
+        // A token lying down changes form as it lies; any other acts its conversion out.
+        var act = converting && posture.fallen() == 0 ? MeepleConversion.of(conversion) : null;
         float crouch = Math.max(posture.crouch(), posture.kneel());
         // Overhead, keep the artwork readable at prone height. The existing PRONE label conveys the state.
         if (topView) { crouch = Math.max(crouch, posture.fallen()); }
@@ -128,6 +130,10 @@ final class MeepleAnimator {
         if (!whole) { horizontal *= family.meepleScale(); }
         float vertical = height * BoardGeometry.level() * BoardGeometry.unitHeightScale() / MeepleVisual.HEIGHT
               * family.meepleScale() * meepleHeightScale(unit, family);
+        if (act != null) {
+            vertical *= 1 - act.squash();
+            horizontal *= act.spread();
+        }
         // A fall tips the token over onto the side it fell on, turned only as the posture says (UnitMotion.Posture#turn):
         // it never spins. It gets up as an articulated body does. Overhead it stands, readable.
         float fall = topView ? 0 : posture.fallen();
@@ -151,11 +157,34 @@ final class MeepleAnimator {
             lift += stagger * BoardGeometry.level() * .15f;
         }
         if (motion.jets() != null) { pitch -= motion.jets().tilt() * .35f; }
-        if (converting) { pitch -= conversion.fold() * 12; }
+        if (act != null) {
+            boolean flat = showsOnlyArtwork(root);
+            pitch += flat ? MeepleConversion.card(act.flip()) : act.flip();
+            bank += flat ? MeepleConversion.card(act.roll()) : act.roll();
+            lift += act.hop() * BoardGeometry.level();
+            orientation.mul(new Quaternion(Vector3.Z, act.shudder()));
+            // The two forms can stand at different heights. The rise or drop spans the whole act.
+            float from = conversion.event.before().location().elevation();
+            float to = conversion.event.after().location().elevation();
+            lift += (MathUtils.lerp(from, to, conversion.progress()) - unit.location().elevation()) * BoardGeometry.level();
+        }
         instance.transform.set(position, orientation)
               .rotate(Vector3.X, pitch).rotate(Vector3.Y, bank).scale(horizontal, horizontal, vertical);
+        if (act != null) {
+            // It turns about its own middle, so it stays over its hex.
+            var middle = new Vector3(0, 0, MeepleVisual.HEIGHT / 2).mul(instance.transform);
+            instance.transform.trn(position.x - middle.x, position.y - middle.y, 0);
+        }
         instance.transform.trn(0, 0, .5f + lift - MeepleVisual.bottom(root, instance.transform));
         return model.anchor(instance, cameraUp);
+    }
+
+    /** Whether the token is drawn as a flat icon, its walls and underside hidden, as the tactical view does. */
+    private static boolean showsOnlyArtwork(UnitPose.Joint root) {
+        for (var part : root.parts) {
+            if (part.enabled() && !MeepleVisual.ARTWORK.equals(part.material())) { return false; }
+        }
+        return true;
     }
 
     /**

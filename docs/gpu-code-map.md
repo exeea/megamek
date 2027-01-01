@@ -191,6 +191,7 @@ Use the feature guides for algorithms, asset contracts and coupled changes.
 | `UnitAnimator` | Evaluates rigid poses from authored rest transforms, captured state and the playback clock. |
 | `UnitAttack`, `UnitVolley` | Track attack timing and grouped target passes within that timeline. |
 | `UnitConversion` | Orders fold/form-change/deploy presentation for transforming units. |
+| `MeepleConversion` | A token's backflip (LAM) or heavy roll (QuadVee) on the conversion clock. |
 | `ArmFlip`, `UpperBodyTurn` | Track the displayed arm-flip and torso-turn interpolation. |
 | `UnitAttachments` | Places exterior riders/swarmers after the carrier's final pose, shared by drawing, picking and effects. |
 | `UnitAttachmentMotion` | Tracks boarding/release transforms and motion on the same playback clock. |

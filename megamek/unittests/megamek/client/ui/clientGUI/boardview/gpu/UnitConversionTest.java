@@ -62,7 +62,8 @@ class UnitConversionTest {
             var playback = new UnitPlayback();
             playback.accept(List.of(new BoardScene.SceneUpdate(UnitPlaybackFixture.scene(before)), change,
                   new BoardScene.SceneUpdate(latest)), latest, ignored -> false);
-            playback.advance(.39 / speed.rate, speed);
+            float swap = UnitConversion.SWAP * UnitConversion.DURATION_SECONDS;
+            playback.advance((swap - .01) / speed.rate, speed);
             assertSame(before, playback.present(latest).units().getFirst());
             playback.togglePaused();
             float time = playback.conversion().seconds;
