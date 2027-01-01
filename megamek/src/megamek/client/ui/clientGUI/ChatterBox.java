@@ -54,6 +54,7 @@ import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 
+import megamek.client.AbstractClient;
 import megamek.client.Client;
 import megamek.client.commands.ClientCommand;
 import megamek.client.ui.Messages;
@@ -223,10 +224,16 @@ public class ChatterBox implements KeyListener {
         }
     }
 
-    /** Keeps {@code line} first in the chat history (the last {@link #MAX_HISTORY} sent lines). */
+    /**
+     * Keeps {@code line} first in the chat history (the last {@link #MAX_HISTORY} sent lines). An admin login line is
+     * left out, so the password cannot be recalled with the up arrow.
+     */
     public void remember(String line) {
-        history.addFirst(line);
         historyBookmark = -1;
+        if (AbstractClient.isAdminLogin(line)) {
+            return;
+        }
+        history.addFirst(line);
         if (history.size() > MAX_HISTORY) {
             history.removeLast();
         }
