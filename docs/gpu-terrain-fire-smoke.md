@@ -46,7 +46,7 @@ above the fuel (3.75 for inferno). Smoke can rise eight levels. The next board s
 - Soot develops as the flame cools, leaving the base visible from overhead. Standalone smoke fills the space
   between neighboring sources near the ground. Both spread from a radius of 0.6 hex widths to 2.4 times that
   radius. Density falls off quadratically with height. Turbulence opens gaps between the billows, and short
-  samples toward the sun shade their folds. Overlapping volumes accumulate optical depth.
+  samples toward the sun shade their folds, where what they light shows at all. Overlapping volumes accumulate optical depth.
 - `BoardPlumes.Motion` samples the same gust and travel bearing as vegetation. Flames turn quickly and lose
   vertical reach as the wind strengthens. Older smoke travels farther and changes direction more slowly.
   The offsets for the moving noise accumulate on the playback clock, so changing the wind preserves motion
@@ -82,7 +82,7 @@ at a distance.
 
 | Level | Nominal projected diameter | Maximum ray samples | Detail |
 |---|---:|---:|---|
-| `lod0` | 80 px and above | 80 | Variable spacing and two sun samples |
+| `lod0` | 80 px and above | 80 | Variable spacing, twice as wide above the flames, and two sun samples |
 | `lod1` | 24–80 px | 18 | Coarser integration and one sun sample |
 | `lod2` | Below 24 px | 9 | Coarse integration and local density shading |
 

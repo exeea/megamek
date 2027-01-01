@@ -48,8 +48,8 @@ void main() {
     cover = stride > 1 ? vec4(fragColor.a) : hides(fragColor.rgb, fragColor.a);
     if (odd == ivec2(0)) return;
     bool bright = high.r > 0.1;
-    if (any(greaterThan(shown(high) - shown(low), vec4(bright ? 0.04 : 0.08)))
-          || any(greaterThan(abs(shown(fragColor) - shown(mean)), vec4(bright ? 0.002 : 0.006)))) discard;
+    if (any(greaterThan(shown(high) - shown(low), vec4((bright ? 0.12 : 0.24) / stride)))
+          || any(greaterThan(abs(shown(fragColor) - shown(mean)), vec4((bright ? 0.016 : 0.04) / stride)))) discard;
     // What a ray gathers grows along it. One that ends between the others gathers no more and no less than they do. Farther
     // back it matters less where it ends the denser the smoke before that is.
     float bound = clamp(depth, last, first);

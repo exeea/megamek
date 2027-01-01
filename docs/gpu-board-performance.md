@@ -809,6 +809,7 @@ rays give what their neighbours give.
 2. Each further level first spreads what the level before has found (`plume-spread.frag`). A new pixel takes the cubic curve through the nearest marched
    pixels on its row, its column or its two diagonals if three things hold: the inner ones differ by less than 0.08 of the display's range (0.04 where it is
    bright), the curve leaves their straight line by less than 0.006 (0.002), and its own ray ends between theirs or within 0.02 of the fire's radius of that.
+   ([Wider since](#fires-with-fewer-steps-and-fewer-pixels-2027-01-01).)
    A ray that ends farther back may miss them by more, the denser the smoke in front.
 3. The other pixels are marched in full: the edges of flames, the outlines of units, trees and rock against the smoke. A depth image of the pass keeps
    the finished ones from being marched.
@@ -867,6 +868,38 @@ the pass with the smoke counts there.
   steps, and the lists of volumes per tile cost 7 ms of processor time in a prototype that never drew a right picture); the mean of the nearest marched
   pixels in place of the curve (three to six times as many pixels to march again for the same error); sharing the mechanism with the clouds of dust,
   which march blocks of 3 to 6 pixels with jitter and a wide filter and so keep no pixel exact.
+
+## Fires with fewer steps and fewer pixels (2027-01-01)
+
+On a board that burns (`unofficial/Cartes/30x30 Bombardement.board`, 64 burning hexes) the flames and their smoke still took 25 ms of a frame of 35 ms in a
+close view. The pixels marched in full were 4.5 % of the picture at night and took 14 ms of that, through 5 volumes each on average.
+
+- **Fewer pixels:** a pixel now takes the curve through its neighbours if they differ by less than 0.24 of the display's range (0.12 where it is bright) and
+  the curve leaves their straight line by less than 0.04 (0.016). The level before, whose pixels are twice as far apart, keeps half of each.
+- **Fewer steps:** above the flames of a burning hex drawn in full detail there is only thin smoke, which gets steps twice as long.
+- **Fewer looks at the sun:** a sample whose smoke adds less than 0.004 to the picture takes its shade from its own density. The darker
+  the light, the fewer samples still look.
+
+Graphics time per frame, RTX 4070 Laptop, 3840x2160, median of 60 frames, both versions alternating in one run, in ms:
+
+| View | Fire and smoke before | now | Whole frame before | now |
+| --- | ---: | ---: | ---: | ---: |
+| Burning board close (420 m wide), night | 25.1 | 10.5 | 34.6 | 19.8 |
+| The same, noon | 24.8 | 12.0 | 34.5 | 21.5 |
+| Play zoom (900 m wide), night | 9.6 | 4.3 | 17.2 | 11.8 |
+| The same, noon | 9.6 | 5.1 | 17.1 | 12.4 |
+| Whole board, night | 7.1 | 3.4 | 15.1 | 11.1 |
+| Fire Mountain, crater at play zoom | 2.8 | 1.8 | 9.1 | 8.1 |
+| Fire Mountain, crater close | 5.6 | 4.2 | 14.2 | 12.9 |
+
+An earlier state of the same change took the fire and smoke on an Iris Xe at 1920x1080 from 56.6 to 27.0 ms close and from 14.7 to 11.4 ms at play zoom.
+
+- **Pictures:** 1.7 to 3.1 % of the pixels of the burning board differ from before by more than 4/255, 0.2 to 0.3 % by more than 12/255; on Fire Mountain under
+  0.2 and 0.01 %. Against a march with five times finer steps for every pixel, 2.2 to 2.3 % are off by more than 12/255 on the burning board, as
+  many as before to within 0.06. At noon the smoke is brighter by 0.15/255 on average.
+- **In motion** (five frames a sixtieth apart) as many pixels jump back and forth as before.
+- **Tried and dropped:** leaving the flames' and the smoke's sums as soon as the reads to come cannot matter (the same picture, slightly slower);
+  steps longer by a quarter in the flames (clearly farther from the finest march, 1 ms less); longer steps above small flames (wrong smoke with the whole board in view).
 
 ## Where that leaves a frame (2026-12-30)
 

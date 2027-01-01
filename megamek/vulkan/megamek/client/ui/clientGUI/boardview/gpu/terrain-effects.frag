@@ -129,6 +129,8 @@ bool clipPlane(vec3 normal, float limit, vec3 origin, vec3 direction, inout vec2
 }
 
 void main() {
+    // Nothing here takes a derivative: the pixels that only complete a square of four need no result.
+    if (gl_HelperInvocation) return;
     ivec2 pixel = stride * ivec2(gl_FragCoord.xy);
     vec2 at = vec2(pixel) + 0.5;
     float depth = texelFetch(u_scene, stride == 1 ? pixel : min(pixel, textureSize(u_scene, 0) - 1), 0).r;
@@ -159,7 +161,10 @@ void main() {
     float budget = v_lod < 0.5 ? 80.0 : v_lod < 1.5 ? 18.0 : 9.0;
     spacing = max(spacing, (farT - nearT) / (budget - 1.0));
     float center = dot(v_origin.xyz - nearWorld, ray);
-    float next = nearT + spacing * (1.0 - fract((nearT - center) / spacing));
+    // Above the flames there is only thin smoke, without their thin tongues: twice the step.
+    float pair = v_shape.y > 0.0 && v_lod < 0.5 ? 2.0 * spacing : spacing;
+    float next = nearT + pair * (1.0 - fract((nearT - center) / pair));
+    float flames = v_origin.z + top;
     float start = nearT;
     vec3 lightStep = u_sun * v_origin.w;
     float transmission = 1.0;
@@ -167,11 +172,12 @@ void main() {
     vec3 smokeTint = toLinear(palette(v_shape.w)) * u_light;
     for (int i = 0; i < 80; i++) {
         if (start >= farT || transmission < 0.025) break;
+        if (pair > spacing && next - start > spacing && nearWorld.z + ray.z * (ray.z < 0.0 ? next : start) < flames) next -= spacing;
         float end = min(next, farT);
         float stepSize = end - start;
         vec3 p = nearWorld + ray * ((start + end) * 0.5);
         start = end;
-        next += spacing;
+        next += pair;
         float h = p.z - v_origin.z, z = h / v_shape.x, rise = h / top;
         vec2 shift = bend(h);
         float radius = length(p.xy - v_origin.xy - shift) / v_origin.w;
@@ -181,7 +187,8 @@ void main() {
         float absorption = 1.0 - exp(-density * stepSize / v_origin.w * 5.5);
         if (absorption < 0.0001) continue;
         float shade = smoke * 2.5;
-        if (v_lod < 1.5 && smoke > 0.001) {
+        // The sun is looked up only where what it lights can be told from the rest.
+        if (v_lod < 1.5 && transmission * absorption * smoke * max(smokeTint.r, max(smokeTint.g, smokeTint.b)) > 0.004 * density) {
             shade = 3.4 * smokeAt(p + lightStep * 0.09, top);
             if (v_lod < 0.5) shade += 4.0 * smokeAt(p + lightStep * 0.32, top);
         }
