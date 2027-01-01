@@ -146,7 +146,8 @@ final class BoardSkyVisibility {
               (top - bottom) / (layers - 1), heights, floors);
     }
 
-    private static Roof project(BoardObstacles.Footprint body, float minX, float minY, float cell, int width, int height) {
+    /** The cells of a grid from ({@code minX}, {@code minY}) that a body covers, or null where it covers none. */
+    static Roof project(BoardObstacles.Footprint body, float minX, float minY, float cell, int width, int height) {
         var box = body.bounds();
         int left = Math.max(0, (int) Math.ceil((box.min.x - minX) / cell - 1));
         int right = Math.min(width - 1, (int) Math.floor((box.max.x - minX) / cell));

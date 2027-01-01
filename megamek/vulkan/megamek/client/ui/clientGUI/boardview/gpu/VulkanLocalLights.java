@@ -159,7 +159,9 @@ final class VulkanLocalLights {
         private int[] data;
         private int word, bit;
 
-        void write(VulkanMaterials materials, int[] hidden, List<GpuLavaLighting.Source> sources, float gain) {
+        /** The maps that shade fireballs follow the sources; they are missing while they are being drawn up. */
+        void write(VulkanMaterials materials, int[] hidden, List<GpuLavaLighting.Source> sources, GpuBlastShadows shadows, float gain) {
+            int shaded = shadows == null ? 0 : shadows.prepare(sources);
             if (sources.isEmpty()) {
                 materials.localLights(hidden, null, 0);
                 return;
@@ -168,7 +170,7 @@ final class VulkanLocalLights {
             // Bound the moving directory to 128 KiB even when distant attacks span thousands of hexes.
             var grid = GpuLavaLighting.Grid.covering(sources, 127);
             int first = HEADER + ((2 * grid.columns() * grid.rows() + 3) & ~3);
-            int size = first + sources.size() * SOURCE;
+            int maps = first + sources.size() * SOURCE, size = maps + shaded;
             if (data == null || data.length < size) { data = new int[Integer.highestOneBit(size - 1) * 2]; }
             else { Arrays.fill(data, HEADER, first, 0); }
             data[0] = Float.floatToRawIntBits(grid.originX());
@@ -184,9 +186,14 @@ final class VulkanLocalLights {
                 grid.overlapped(source, this);
                 int at = first + i * SOURCE;
                 vector(at, source.position(), gain * (source.end() == null ? source.power() : -source.power()));
-                vector(at + 4, source.color(), source.size());
+                var shade = shadows.of(source);
+                vector(at + 4, source.color(), shade == null ? source.size() : -source.size());
                 if (source.end() != null) {
                     vector(at + 8, source.end(), source.radius() / Math.max(.001f, source.size()));
+                } else if (shade != null) {
+                    vector(at + 8, new Vector3(maps - first, shade.distances(), shade.ground()), shade.spread());
+                    shade.write(source.position(), source.radius(), data, maps);
+                    maps += shade.words();
                 }
             }
             materials.localLights(hidden, data, size);

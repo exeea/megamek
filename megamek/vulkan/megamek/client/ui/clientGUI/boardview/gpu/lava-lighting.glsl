@@ -1,7 +1,8 @@
 // Copyright (C) 2026 The MegaMek Team. SPDX-License-Identifier: GPL-3.0-or-later
 // Finite emitters: lava, burning hexes and fungi of the installed board, and each frame's fireballs and weapon fire.
-// They approximate area illumination, not obstacle shadows. GpuLavaLighting bins them on the board plane; a pixel
-// evaluates only the emitters listed for its grid cell. Beams and flamer streams are segments, the rest points.
+// They approximate area illumination; relief and buildings shade only the light of a fireball. GpuLavaLighting bins
+// them on the board plane; a pixel evaluates only the emitters listed for its grid cell. Beams and flamer streams are
+// segments, the rest points.
 // VulkanLocalLights packs immutable per-cell lists after the six dynamic overlay vectors.
 layout(std430, binding=19) readonly buffer LocalLights {
     vec4 damageHeader[6];
@@ -9,6 +10,34 @@ layout(std430, binding=19) readonly buffer LocalLights {
 };
 int lightWord(int at) { return lightData[at >> 2][at & 3]; }
 bool localLights() { return u_lightGrid.w > 0.0 || u_lightFrame != 0; }
+
+// How much of a fireball a point sees past the board's relief and buildings, from the map round it (GpuBlastShadows). Each
+// word holds how high the shadow reaches there for the fireball's foot and for its top, two 16-bit numbers of quarter
+// units over the map's ground; of a point between the two that share is hidden. The four nearest words' shares are mixed,
+// which softens the edges. The map's vector: its first word, its distances, its ground and the spread of its distances.
+const int BLAST_DIRECTIONS = 512;
+float blastVisibility(int sources, vec4 map, vec3 position, vec3 normal, vec2 blast) {
+    const float turn = 6.2831853 / float(BLAST_DIRECTIONS);
+    int first = 4 * sources + int(map.x), distances = int(map.y);
+    vec2 away = position.xy - blast;
+    // A wall reads the air in front of it, one of the map's cells away.
+    away += normal.xy * ((1.0 - clamp(normal.z, 0.0, 1.0)) * (length(away) + map.w) * turn);
+    vec2 at = vec2(atan(away.y, away.x), log(length(away) / map.w + 1.0)) / turn;
+    at.y = min(at.y, float(distances) - 1.001);
+    ivec2 cell = ivec2(floor(at));
+    vec2 part = at - vec2(cell);
+    vec4 foot, head;
+    for (int i = 0; i < 4; i++) {
+        int direction = (cell.x + (i & 1)) & (BLAST_DIRECTIONS - 1);
+        int heights = lightWord(first + (cell.y + (i >> 1)) * BLAST_DIRECTIONS + direction);
+        foot[i] = .25 * float(bitfieldExtract(heights, 0, 16));
+        head[i] = .25 * float(heights >> 16);
+    }
+    float height = position.z - map.z + u_boardScale.x / 60.0; // Half a metre clears the ground's own relief.
+    vec4 hidden = clamp((foot - height) / max(foot - head, .001), 0.0, 1.0);
+    vec2 row = mix(hidden.xz, hidden.yw, part.x);
+    return 1.0 - smoothstep(0.0, 1.0, mix(row.x, row.y, part.y));
+}
 
 // Each bit references one point or beam, stored once after the frame's two-word cells.
 uvec2 effectLights(vec2 position, int motion, out int sources) {
@@ -113,7 +142,7 @@ vec3 lavaLighting(vec3 position, vec3 normal, vec3 view, vec3 f0, int facets, ve
     vec3 illumination = vec3(0.0);
     for (int at = first; at < limit;) {
         vec4 light, color;
-        bool volume = false;
+        bool volume = false, blast = false;
         vec4 far = vec4(0.0, 0.0, 0.0, -1.0);
         if (at < end) {
             int record = lightWord(at++);
@@ -141,7 +170,10 @@ vec3 lavaLighting(vec3 position, vec3 normal, vec3 view, vec3 f0, int facets, ve
             effects[word] &= effects[word] - 1u;
             light = intBitsToFloat(lightData[index]);
             color = intBitsToFloat(lightData[index + 1]);
-            if (light.w < 0.0) far = intBitsToFloat(lightData[index + 2]);
+            // A negative size marks a fireball with a map of its shadows.
+            blast = color.w < 0.0;
+            color.w = abs(color.w);
+            if (light.w < 0.0 || blast) far = intBitsToFloat(lightData[index + 2]);
         }
         float width = max(color.w, .001);
         LavaSource source = LavaSource(color.rgb, light.w < 0.0, light.w, vec3(0.0), vec3(0.0), 0.0,
@@ -175,6 +207,7 @@ vec3 lavaLighting(vec3 position, vec3 normal, vec3 view, vec3 f0, int facets, ve
             source.direction = source.toLight * inversesqrt(max(source.squared, .00001));
         }
         source.strength = lavaFalloff(power, distanceSquared, source.squared);
+        if (blast) source.strength *= blastVisibility(sources, far, position, normal, light.xy);
         float facing = max(0.0, dot(normal, source.direction) * .92 + .08);
         // Within the emitting tissue light arrives from all directions. Outside, the same
         // source illuminates adjacent stems and the floor from the centre of the cap.

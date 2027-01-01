@@ -4391,7 +4391,7 @@ final class BoardSurface {
     }
 
     private static final EnumSet<Finish> SOLID = EnumSet.complementOf(EnumSet.of(Finish.DRESSING));
-    private static final EnumSet<Finish> GROUND = EnumSet.complementOf(EnumSet.of(Finish.DRESSING, Finish.ICE));
+    static final EnumSet<Finish> GROUND = EnumSet.complementOf(EnumSet.of(Finish.DRESSING, Finish.ICE));
     private static final EnumSet<Finish> LAND_TOP = EnumSet.of(Finish.TOP);
     private static final EnumSet<Finish> WET_TOP = EnumSet.of(Finish.TOP, Finish.BED);
 

@@ -1186,20 +1186,31 @@ final class GpuArtilleryBlast {
                     if (power > .02f) { into.add(new GpuLavaLighting.Source(-1, blast.landings.get(i).cpy().add(0, 0, BoardRelief.metres(1.5f)), power, FLASH, BoardRelief.metres(9))); }
                 }
             }
-            if (fire(blast) > 0 && fireClock(blast) > 0) {
-                float size = fire(blast), t = fireClock(blast), cool = Math.clamp(t / 4, 0, 1);
-                into.add(new GpuLavaLighting.Source(-1, blast.ground.cpy().add(0, 0, BoardRelief.metres(size * (18 + 14 * t))), .8f * Math.min(1, .2f + 1.6f * t) * (float) Math.exp(-t / 2.2f),
-                      FIRELIGHT.cpy().lerp(EMBERLIGHT, cool), BoardRelief.metres(110 * (float) Math.sqrt(size))));
+            if (fire(blast) > 0) {
+                float size = fire(blast), t = Math.max(0, fireClock(blast)), cool = Math.clamp(t / 4, 0, 1);
+                // Dark as long as a fuel-air round's mist only spreads, for its shadows to be ready when that lights.
+                float power = t == 0 ? 0 : .8f * Math.min(1, .2f + 1.6f * t) * (float) Math.exp(-t / 2.2f);
+                into.add(new GpuLavaLighting.Source(-1, blast.ground.cpy().add(0, 0, BoardRelief.metres(size * (18 + 14 * t))), power,
+                      FIRELIGHT.cpy().lerp(EMBERLIGHT, cool), BoardRelief.metres(110 * (float) Math.sqrt(size)), null, BoardRelief.metres(13 * (float) Math.sqrt(size))));
             }
             if (!nuclear(blast)) { continue; }
-            float scale = cloudScale(nuclearRadius(blast.nuke) / BoardRelief.metres(1));
-            float t = blast.seconds / (float) Math.sqrt(scale);
-            float power = 14 * pulse(t) + 6 * (float) Math.exp(-t / 2.6f);
-            float cool = Math.clamp(t / 3.5f, 0, 1);
-            var centre = blast.ground.cpy().add(0, 0, (Float.isNaN(blast.crater) ? 0 : blast.crater) + BoardRelief.metres(scale * (28 + 24 * t)));
-            into.add(new GpuLavaLighting.Source(-1, centre, power, new Vector3(1.5f, 1.35f - .75f * cool, 1.15f - 1.02f * cool),
-                  BoardRelief.metres(scale * (430 - 190 * cool))));
+            into.add(fireball(blast.ground.cpy().add(0, 0, Float.isNaN(blast.crater) ? 0 : blast.crater), blast.nuke, blast.seconds));
         }
+    }
+
+    private static GpuLavaLighting.Source fireball(Vector3 foot, NukeStats nuke, float seconds) {
+        float scale = cloudScale(nuclearRadius(nuke) / BoardRelief.metres(1));
+        float t = seconds / (float) Math.sqrt(scale);
+        float power = 14 * pulse(t) + 6 * (float) Math.exp(-t / 2.6f);
+        float cool = Math.clamp(t / 3.5f, 0, 1);
+        return new GpuLavaLighting.Source(-1, foot.add(0, 0, BoardRelief.metres(scale * (28 + 24 * t))), power,
+              new Vector3(1.5f, 1.35f - .75f * cool, 1.15f - 1.02f * cool), BoardRelief.metres(scale * (430 - 190 * cool)), null, BoardRelief.metres(40 * scale));
+    }
+
+    /** The light a scheduled strike throws as it goes off; null for a conventional explosion, which lights only what is near. */
+    static @Nullable GpuLavaLighting.Source light(NuclearDetonation strike) {
+        return strike.kind() == NuclearDetonation.Kind.EXPLOSION ? null
+              : fireball(BoardGeometry.center(strike.coords(), strike.elevation()), strike.stats(), 0);
     }
 
     /** The light of a charge that goes off is nearly white, that of burning fuel warm: any yellower, and grass looks painted. */

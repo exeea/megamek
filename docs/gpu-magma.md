@@ -224,8 +224,8 @@ the visible emitters change. The
 same environment attribute reaches terrain, units, buildings, props and water without
 extra render passes or game state; water walks the list once for its irradiance and
 its reflection. Changing terrain or board scale refreshes positions; removing all
-visible emitters empties the list. This is a short-range lighting approximation, with no obstacle
-shadow rays or global illumination; light can leak through nearby geometry. The
+visible emitters empties the list. This is a short-range lighting approximation without global illumination, and light can leak
+through nearby geometry. Only the fireballs of nuclear strikes and burning fuel cast shadows, see below. The
 camera halo and local lighting both respect captured visibility, through their own
 existing render paths.
 
@@ -266,6 +266,27 @@ contains a redundant volcanic relief path. Duplicate family slots also reuse the
 contact noise. Shared bank lighting reuses its dielectric response and local
 irradiance instead of evaluating them twice. Measured costs and remaining
 limitations are recorded in the shader audit.
+
+### Shadows of fireballs
+
+`GpuArtilleryBlast.lights` gives the fireballs of nuclear strikes and burning fuel a radius, which marks them as casting
+shadows. All shadows of a fireball run straight away from it. `GpuBlastShadows` therefore keeps a map round each one, by
+direction (512) and by distance, in cells that are square everywhere: 2.5 m beside the fireball, 6 m at 300 m. The size and the cost
+of a map depend on the reach of the light, not on the size of the board.
+
+- **Once per blast**, beside the frames: the heights of the drawn ground and of the structures, in 2.5 m cells. They are
+  read in square tiles that all blasts on the board share, so blasts whose light overlaps read no place twice. Until the
+  map is ready the light has no shadows, so maps are drawn ahead: that of a nuclear strike while it waits for the ground
+  it changes to be built, and that of a fuel-air round from its light, still dark, while the mist spreads. When the board
+  changes, a blast keeps its old map until the new one is ready.
+- **Each frame**: one pass outwards along every direction gives the height the shadow reaches at each distance, for the
+  fireball's top and for its foot, a quarter of the way up: what lies below only grazes the ground. The maps follow the frame's effect lights in the storage buffer.
+- **Each pixel**: `blastVisibility` reads the four nearest cells. A point between the two heights sees part of the
+  fireball, which softens the edges.
+
+The ground within half a hex of the fireball's middle casts no shadow, and neither do buildings inside the fireball,
+trees, units and props. Shading every broad light as well more than doubled the lights' cost on a burning board at 4K
+and hardly showed.
 
 ## Assets
 

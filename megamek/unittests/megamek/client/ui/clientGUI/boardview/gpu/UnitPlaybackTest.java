@@ -396,6 +396,7 @@ class UnitPlaybackTest {
         double frame = 1 / 60.0;
         for (int i = 0; i < 300; i++) { playback.advance(frame, UnitMotion.Speed.NORMAL); }
         assertTrue(playback.takeDetonations().isEmpty(), "It waits, however long the board takes");
+        assertEquals(strike, playback.incomingStrike().result(), "What its light needs is prepared meanwhile");
         assertSame(before.tiles(), playback.present(states.get(0)).tiles());
         playback.accept(List.of(new BoardScene.SceneUpdate(states.get(1))), states.get(1), ignored -> false);
         playback.advance(frame, UnitMotion.Speed.NORMAL);
@@ -403,6 +404,7 @@ class UnitPlaybackTest {
         ready.set(true);
         playback.advance(frame, UnitMotion.Speed.NORMAL);
         assertEquals(strike, playback.takeDetonations().getFirst().result());
+        assertNull(playback.incomingStrike());
         assertSame(states.get(1).tiles(), playback.present(states.get(1)).tiles(), "The ground changes with the flash");
         assertNull(playback.preparingTerrain());
 

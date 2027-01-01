@@ -15,12 +15,22 @@ final class GpuLavaLighting {
     /**
      * An emitter; {@code tile} indexes the scene's tiles for the field-of-view mask, or is negative for an effect. A
      * segment (a beam or a flamer stream) runs from {@code position} to {@code end} as a tube of {@code radius}, in
-     * world units, and spreads the light of a point of the same power and size along its length. A point has no end.
+     * world units, and spreads the light of a point of the same power and size along its length. A point has no end;
+     * with a {@code radius} it is a fireball, whose light the board's relief and buildings block.
      */
     record Source(int tile, Vector3 position, float power, Vector3 color, float size, Vector3 end, float radius) {
         Source(int tile, Vector3 position, float power, Vector3 color, float size) {
             this(tile, position, power, color, size, null, 0);
         }
+
+        boolean fireball() { return end == null && radius > 0; }
+
+        /**
+         * The source's light reaches exactly zero at twice its size, in 3D and so also
+         * on the board plane. The 0.1% margin keeps float rounding in the shader's cell and distance from excluding a
+         * pixel the light still touches.
+         */
+        float reach() { return 2 * Math.max(size, .001f) * 1.001f; }
     }
 
     /** A burning hex's flames: warmer than molten lava, reaching about two hexes. */
@@ -48,20 +58,13 @@ final class GpuLavaLighting {
 
     private static Vector3 end(Source source) { return source.end() == null ? source.position() : source.end(); }
 
-    /**
-     * The source's light reaches exactly zero at twice its size, in 3D and so also
-     * on the board plane. The 0.1% margin keeps float rounding in the shader's cell and distance from excluding a
-     * pixel the light still touches.
-     */
-    private static float reach(Source source) { return 2 * Math.max(source.size(), .001f) * 1.001f; }
-
     /** Board-plane coverage of the Vulkan frame's effect masks. */
     record Grid(float originX, float originY, float cell, int columns, int rows) {
 
         static Grid covering(List<Source> visible, int limit) {
             float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
             for (Source source : visible) {
-                float reach = reach(source);
+                float reach = source.reach();
                 Vector3 end = end(source);
                 minX = Math.min(minX, Math.min(source.position().x, end.x) - reach);
                 minY = Math.min(minY, Math.min(source.position().y, end.y) - reach);
@@ -79,7 +82,7 @@ final class GpuLavaLighting {
          * round a segment.
          */
         void overlapped(Source source, IntConsumer action) {
-            float reach = reach(source), x = source.position().x - originX, y = source.position().y - originY;
+            float reach = source.reach(), x = source.position().x - originX, y = source.position().y - originY;
             float endX = end(source).x - originX, endY = end(source).y - originY;
             int x0 = Math.max(0, (int) Math.floor((Math.min(x, endX) - reach) / cell));
             int x1 = Math.min(columns - 1, (int) Math.floor((Math.max(x, endX) + reach) / cell));

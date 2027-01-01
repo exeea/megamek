@@ -126,7 +126,7 @@ final class BoardTacticalGeometry {
      */
     static final class Faces extends AbstractList<BoardSurface.Face> implements RandomAccess {
         private static final int CELLS = 8;
-        private Packed packed;
+        private volatile Packed packed;
         private List<BoardRelief.Boulder> boulders;
         private volatile List<BoardSurface.Face> faces;
         private volatile Grid grid;
@@ -160,10 +160,18 @@ final class BoardTacticalGeometry {
                 for (int i = 0; i < made.length; i++) { made[i] = new Vector3(points[3 * i], points[3 * i + 1], points[3 * i + 2]); }
                 List<BoardSurface.Face> result = new ArrayList<>(kinds.length);
                 for (int i = 0; i < kinds.length; i++) {
-                    result.add(new BoardSurface.Face(made[corners[3 * i]], made[corners[3 * i + 1]], made[corners[3 * i + 2]],
-                          FINISHES[kinds[i] & 15], (kinds[i] >> 4 & 7) - 1, kinds[i] < 0));
+                    result.add(face(i, made[corners[3 * i]], made[corners[3 * i + 1]], made[corners[3 * i + 2]]));
                 }
                 return result;
+            }
+
+            private BoardSurface.Face face(int i, Vector3 a, Vector3 b, Vector3 c) {
+                return new BoardSurface.Face(a, b, c, FINISHES[kinds[i] & 15], (kinds[i] >> 4 & 7) - 1, kinds[i] < 0);
+            }
+
+            private void point(int corner, Vector3 into) {
+                int at = 3 * corners[corner];
+                into.set(points[at], points[at + 1], points[at + 2]);
             }
         }
 
@@ -213,6 +221,25 @@ final class BoardTacticalGeometry {
             if (built == null) { grid = built = grid(); }
             if (x < built.x || x > built.right || y < built.y || y > built.top) { return List.of(); }
             return built.cells.get(built.row(y) * CELLS + built.column(x));
+        }
+
+        /**
+         * Shows each face to {@code visitor} once, for work on many hexes: packed faces stay packed, the one shown lasts
+         * until the next, and boulders nobody has made yet are left out.
+         */
+        static void visit(List<BoardSurface.Face> faces, Consumer<BoardSurface.Face> visitor) {
+            var packed = faces instanceof Faces kept ? kept.packed : null;
+            if (packed == null) {
+                faces.forEach(visitor);
+                return;
+            }
+            Vector3 a = new Vector3(), b = new Vector3(), c = new Vector3();
+            for (int i = 0; i < packed.kinds.length; i++) {
+                packed.point(3 * i, a);
+                packed.point(3 * i + 1, b);
+                packed.point(3 * i + 2, c);
+                visitor.accept(packed.face(i, a, b, c));
+            }
         }
 
         private Grid grid() {

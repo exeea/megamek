@@ -31,6 +31,7 @@ final class VulkanCombat implements GpuMissileEffects.Bodies, AutoCloseable {
     private static final MMLogger LOGGER = MMLogger.create(VulkanCombat.class);
     private VulkanEffects quads;
     private VulkanPlumes terrain;
+    final GpuBlastShadows shadows = new GpuBlastShadows();
     /** What the clouds of blasts are drawn from: nothing before {@link #loadClouds}. */
     private record Clouds(GpuBlastClouds played, VulkanSmoke smoke, java.nio.ByteBuffer soils) { }
     private Function<GpuBlastClouds.Recordings, Clouds> loader;
@@ -115,6 +116,7 @@ final class VulkanCombat implements GpuMissileEffects.Bodies, AutoCloseable {
         }
         if (dynamic) { starShells.prepare(gpu, cache, target); }
         var scene = revision.picking().scene();
+        if (dynamic) { shadows.install(scene, revision.picking().surfaces()::get, revision.picking().settings()); }
         if (dynamic) { loader = wanted -> load(gpu, cache, target, field, scene, wanted); }
         if (dynamic && revision.water() != null && revision.water().hasField() && !quads.ready(SPLASH)) {
             quads.prepareQuad(SPLASH, cache, target, shader("effect-quads.vert"), shader("unit-splash.frag"));

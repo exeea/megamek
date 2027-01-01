@@ -853,7 +853,7 @@ final class VulkanBoardRenderer implements BiConsumer<VkCommandBuffer, VulkanTar
         float lamps = look.night().lamps();
         materials.boardView(BoardGeometry.gridShade(), detailTime, lamps, tints, board.camera.panX, board.camera.panY);
         int[] hidden = lights == null ? null : lights.hidden(units.scene().fieldOfView());
-        flashes.write(materials, hidden, combat == null ? List.of() : combat.lights(),
+        flashes.write(materials, hidden, combat == null ? List.of() : combat.lights(), combat == null ? null : combat.shadows,
               MathUtils.lerp(1, GpuAttackEffects.DAY_LIGHT, daylight));
         if (melt != null && melt.lights.size > 0) {
             materials.thermalLights(melt.lightOffset, melt.lights.items, melt.lights.size, wavePixels > 0);

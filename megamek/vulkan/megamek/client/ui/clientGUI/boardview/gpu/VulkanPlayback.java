@@ -356,6 +356,8 @@ final class VulkanPlayback {
                 combat.loadClouds(playback.recordings());
                 combat.loadClouds(GpuBlastClouds.recordings(shown.scene().markers()));
             }
+            var strike = playback.incomingStrike();
+            combat.shadows.expect(strike == null ? null : GpuArtilleryBlast.light(strike.result()));
             combat.impactShake = tuning != null && tuning.impactShake() && playback.clockRunning()
                   && !skipped && history.speed() != UnitMotion.Speed.INSTANT;
             if (pendingContacts || resetEffects || effectSeconds > 0) {
