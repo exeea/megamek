@@ -91,6 +91,33 @@ class LobbyMapSetupViewTest {
     }
 
     @Test
+    void refreshAndEditorReturnKeepTheSearchAndApplicablePicks() {
+        UiTestStage.run(ui -> {
+            Fixture fixture = new Fixture(ui);
+            fixture.act(form -> form.search("Lake"));
+            ui.draw();
+            ui.click(fixture.body.findActor("map-slot-1"));
+            ui.click(fixture.body.findActor("map-board-0"));
+            ui.click(fixture.body.findActor("map-refresh"));
+            assertTrue(calls.contains("run REFRESH_BOARDS"));
+            server = MapSettings.getInstance(server);
+            server.setBoardsAvailableVector(List.of("16x17/Lake North.board2", LAKE, "16x17/Desert 1.board2"));
+            fixture.act(MapSetupForm::reloadIfNew);
+            ui.draw();
+            assertEquals(2, fixture.view.shown().boards().size());
+            ui.click(fixture.body.findActor("map-board-editor"));
+            fixture.close();
+
+            Fixture restored = new Fixture(ui, fixture);
+            assertEquals("Lake", restored.view.shown().search());
+            assertEquals(List.of(1), restored.view.pickedSlots());
+            ui.click(restored.body.findActor("map-place"));
+            assertEquals(LAKE, restored.form.settings().getBoardsSelectedVector().get(1));
+            restored.close();
+        });
+    }
+
+    @Test
     void theWarTableControlsChangeTheFormAndAskTheWindow() {
         UiTestStage.run(ui -> {
             Fixture fixture = new Fixture(ui);
@@ -630,7 +657,8 @@ class LobbyMapSetupViewTest {
         }
 
         @Override
-        public void preview(LobbyMapSetupView.BrowserPosition position) {
+        public void openScene(LobbyBattlefieldController.Command command, LobbyMapSetupView.BrowserPosition position) {
+            calls.add("run " + command);
             previewPosition = position;
         }
 

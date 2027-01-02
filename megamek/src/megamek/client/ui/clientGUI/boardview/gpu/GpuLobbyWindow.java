@@ -155,7 +155,7 @@ public final class GpuLobbyWindow {
     private static DisplacedLobby displaced;
     private record DisplacedLobby(ClientGUI gui, @Nullable MapSetupPreview mapSetup) { }
 
-    /** Keep the EDT form (including its filters) across preview, without retaining the old screen or controller. */
+    /** Keep the EDT form across preview or editing, without retaining the old screen or controller. */
     private record MapSetupPreview(MapSetupForm form, LobbyMapSetupView.BrowserPosition position) { }
 
     /** The client whose lobby an open from another thread is about to show. */
@@ -426,7 +426,7 @@ public final class GpuLobbyWindow {
      * that lobby again if {@code owner} is its client's frame or a window of it and the game is still in the lounge.
      * Returns whether it did.
      */
-    static boolean reopenFor(@Nullable Window owner) {
+    static boolean reopenFor(@Nullable Window owner, boolean savedBoard) {
         if (displaced == null) {
             return false;
         }
@@ -436,6 +436,13 @@ public final class GpuLobbyWindow {
                 if (!gui.getClient().getGame().getPhase().isLounge()) {
                     displaced = null;
                     return false;
+                }
+                if (savedBoard) {
+                    // The editor invalidated BoardClassifier, but the displaced form has its own snapshot.
+                    if (displaced.mapSetup() != null) {
+                        displaced.mapSetup().form().refreshLibrary();
+                    }
+                    gui.getClient().sendLobbyBoardRefreshRequest();
                 }
                 open(gui);
                 return true;
@@ -1572,10 +1579,10 @@ public final class GpuLobbyWindow {
             }
 
             @Override
-            public void preview(LobbyMapSetupView.BrowserPosition position) {
+            public void openScene(LobbyBattlefieldController.Command command, LobbyMapSetupView.BrowserPosition position) {
                 mapSetup(setup -> setup.preview(() -> {
                     reopenMapSetup = new MapSetupPreview(setup.form(), position);
-                    battlefieldCommand(LobbyBattlefieldController.Command.PREVIEW_3D);
+                    battlefieldCommand(command);
                 }));
             }
 
@@ -1613,7 +1620,12 @@ public final class GpuLobbyWindow {
         switch (action) {
             case LOAD -> loadMapSetup();
             case SAVE -> saveMapSetup();
-            case BOARD_EDITOR -> battlefieldCommand(LobbyBattlefieldController.Command.BOARD_EDITOR);
+            case REFRESH_BOARDS -> {
+                if (mapSetup != null) {
+                    gui.getClient().sendLobbyBoardRefreshRequest();
+                    mapSetup.refreshBoards();
+                }
+            }
             case RANDOM_MAP -> openRandomMap();
             case CONDITIONS -> openConditions();
             case HELP -> tools.mapSetupHelp();

@@ -138,9 +138,28 @@ class LobbyBoardHandler extends AbstractTWRuleHandler {
      * @param reason what changed, for the log
      */
     void invalidate(String reason) {
-        if (!boardGeneratedInLounge) {
+        if (boardGeneratedInLounge) {
+            discardBoard(reason);
+        }
+    }
+
+    /** Game.reset retains the last battlefield for inspection. Both previews prefer it until the map changes. */
+    void mapChanged(MapSettings previous, String reason) {
+        MapSettings current = getGame().getMapSettings();
+        if (current.equalBoardConfiguration(previous)) {
+            // A stack edit keeps the roll. An identical setup still reloads a generated board after an editor save.
+            if (current.equalBoardStacks(previous)) {
+                invalidate(reason);
+            }
             return;
         }
+        Board board = getGame().getBoard();
+        if (boardGeneratedInLounge || (board != null && board.getWidth() > 0 && board.getHeight() > 0)) {
+            discardBoard(reason);
+        }
+    }
+
+    private void discardBoard(String reason) {
         if (!getGame().getPhase().isLounge()) {
             LOGGER.debug("[LobbyBoard] not discarding battlefield ({}) - phase is {}, not the lounge",
                   reason, getGame().getPhase());

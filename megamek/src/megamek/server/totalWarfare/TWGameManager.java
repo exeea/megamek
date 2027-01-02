@@ -1663,7 +1663,7 @@ public class TWGameManager extends AbstractGameManager {
                 case SENDING_MAP_SETTINGS:
                     if (game.getPhase().isBefore(GamePhase.DEPLOYMENT)) {
                         MapSettings newSettings = packet.getMapSettings(0);
-                        boolean onlyStackChanged = false;
+                        MapSettings previous = game.getMapSettings();
                         if (newSettings != null) {
                             if (!game.getMapSettings().equalMapGenParameters(newSettings)) {
                                 sendServerChat(player + " changed map settings");
@@ -1671,21 +1671,19 @@ public class TWGameManager extends AbstractGameManager {
                             newSettings.setBoardsAvailableVector(ServerBoardHelper.scanForBoards(newSettings));
                             newSettings.removeUnavailable();
                             newSettings.setNullBoards(DEFAULT_BOARD);
-                            onlyStackChanged = newSettings.equalBoardConfiguration(game.getMapSettings())
-                                  && !newSettings.equalBoardStacks(game.getMapSettings());
                             game.setMapSettings(newSettings);
                         }
                         cleanupCustomDZs();
                         resetPlayersDone();
+                        // The settings echo releases pending previews, so retire the old board first.
+                        lobbyBoardHandler().mapChanged(previous, "map settings changed");
                         send(createMapSettingsPacket());
-                        // Adding alternatives must keep a generated map. An identical-settings packet still
-                        // reloads board files after an editor save, as it did before stacks were introduced.
-                        if (!onlyStackChanged) { lobbyBoardHandler().invalidate("map settings changed"); }
                     }
                     break;
                 case SENDING_MAP_DIMENSIONS:
                     if (game.getPhase().isBefore(GamePhase.DEPLOYMENT)) {
                         MapSettings newSettings = packet.getMapSettings(0);
+                        MapSettings previous = game.getMapSettings();
                         if (newSettings != null) {
                             if (!game.getMapSettings().equalMapGenParameters(newSettings)) {
                                 sendServerChat(player + " changed map dimensions");
@@ -1696,8 +1694,8 @@ public class TWGameManager extends AbstractGameManager {
                             game.setMapSettings(newSettings);
                         }
                         resetPlayersDone();
+                        lobbyBoardHandler().mapChanged(previous, "map dimensions changed");
                         send(createMapSettingsPacket());
-                        lobbyBoardHandler().invalidate("map dimensions changed");
                     }
                     break;
                 case SENDING_PLANETARY_CONDITIONS:
@@ -1712,6 +1710,14 @@ public class TWGameManager extends AbstractGameManager {
                     break;
                 case LOBBY_GENERATE_BOARD:
                     lobbyBoardHandler().handleGenerationRequest(connectionId);
+                    break;
+                case LOBBY_REFRESH_BOARDS:
+                    if (game.getPhase().isLounge()) {
+                        MapSettings settings = game.getMapSettings();
+                        settings.setBoardsAvailableVector(ServerBoardHelper.scanForBoards(settings));
+                        send(connectionId, createMapSizesPacket());
+                        send(connectionId, createMapSettingsPacket());
+                    }
                     break;
                 case UNLOAD_STRANDED:
                     receiveUnloadStranded(packet, connectionId);

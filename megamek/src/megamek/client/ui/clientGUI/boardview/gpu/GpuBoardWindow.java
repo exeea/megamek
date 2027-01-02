@@ -386,7 +386,7 @@ public final class GpuBoardWindow {
                           : !lobby.isDead() && lobby.getClient().getGame().getPhase().isLounge()) {
                         openPreview(owner, board, file, snapshot);
                     } else if (lobby == null) {
-                        GpuLobbyWindow.reopenFor(owner);
+                        GpuLobbyWindow.reopenFor(owner, false);
                     }
                 };
             } else {
@@ -1101,7 +1101,7 @@ public final class GpuBoardWindow {
             afterClose.run();
         } else if (waitingBoard != null) {
             waitingBoard.run();
-        } else if (GpuLobbyWindow.reopenFor(swingWindow)) {
+        } else if (GpuLobbyWindow.reopenFor(swingWindow, editor != null && editor.lastSavedPath() != null)) {
             // The lobby that opened this preview or editor shows again
             LOGGER.debug("The lobby shows again");
         } else if (restoreOwner && swingWindow != null) {

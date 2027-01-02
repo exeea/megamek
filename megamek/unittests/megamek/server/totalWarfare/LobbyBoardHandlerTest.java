@@ -41,8 +41,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 import java.io.File;
 import java.io.IOException;
@@ -51,14 +58,17 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 
+import megamek.client.Client;
 import megamek.common.Configuration;
 import megamek.common.board.Board;
+import megamek.common.board.BoardDimensions;
 import megamek.common.board.BoardFile;
 import megamek.common.enums.GamePhase;
 import megamek.common.game.Game;
 import megamek.common.loaders.MapSettings;
 import megamek.common.net.enums.PacketCommand;
 import megamek.common.net.packets.Packet;
+import megamek.server.ServerBoardHelper;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -209,6 +219,44 @@ class LobbyBoardHandlerTest {
     }
 
     @Test
+    void changingSheetsAfterBattleRetiresTheBoardBeforeTheSettingsEcho() throws IOException {
+        Board replacement = Board.createEmptyBoard(2, 2);
+        replacement.getHex(0, 0).setLevel(6);
+        BoardFile.save(replacement, temporaryBoardsDirectory.resolve("replacement.board2"));
+        game.setMapSettings(createMapSettingsFor(List.of("/" + BOARD_NAME)));
+        TWGameManager manager = spyWithoutNetwork();
+        game.setPhase(GamePhase.MOVEMENT);
+        Board played = Board.createEmptyBoard(2, 2);
+        game.setBoard(played);
+        game.setPhase(GamePhase.LOUNGE);
+        MapSettings selection = MapSettings.getInstance(game.getMapSettings());
+        selection.setBoardStack(0, List.of("/" + BOARD_NAME, "/replacement.board2"));
+        manager.handlePacket(0, new Packet(PacketCommand.SENDING_MAP_SETTINGS, selection));
+        assertSame(played, game.getBoard(), "the last battlefield stays available until the visible map changes");
+
+        var packets = inOrder(manager);
+        packets.verify(manager).send(argThat(packet -> packet.command() == PacketCommand.SENDING_MAP_SETTINGS));
+        manager.handlePacket(0, new Packet(PacketCommand.SENDING_MAP_SETTINGS,
+              createMapSettingsFor(List.of("/replacement.board2"))));
+        packets.verify(manager).send(argThat(packet -> packet.command() == PacketCommand.SENDING_BOARD));
+        packets.verify(manager).send(argThat(packet -> packet.command() == PacketCommand.SENDING_MAP_SETTINGS));
+        assertEquals(0, game.getBoard().getWidth());
+        for (boolean onlyFixed : List.of(true, false)) {
+            Board preview = ServerBoardHelper.getPossibleGameBoard(game.getMapSettings(), onlyFixed);
+            assertEquals(6, preview.getHex(0, 0).getLevel());
+        }
+    }
+
+    @Test
+    void changingDimensionsAlsoRetiresThePostBattleBoard() {
+        TWGameManager manager = spyWithoutNetwork();
+        game.setBoard(Board.createEmptyBoard(2, 2));
+        manager.handlePacket(0, new Packet(PacketCommand.SENDING_MAP_DIMENSIONS,
+              createMapSettingsFor(List.of("/" + BOARD_NAME, "/" + BOARD_NAME))));
+        assertEquals(0, game.getBoard().getWidth());
+    }
+
+    @Test
     void stackEditsPreserveTheBuiltBattlefieldButChangingTheSlotStillInvalidatesIt() {
         game.setMapSettings(createMapSettingsFor(List.of("/" + BOARD_NAME)));
         TWGameManager manager = spyWithoutNetwork();
@@ -224,6 +272,43 @@ class LobbyBoardHandlerTest {
         changed.setBoardLevelOffset(0, 1);
         manager.handlePacket(0, new Packet(PacketCommand.SENDING_MAP_SETTINGS, changed));
         assertEquals(0, game.getBoard().getWidth(), "an actual map edit still requires rebuilding");
+    }
+
+    @Test
+    void catalogueRefreshReturnsNewSheetsAndSizesWithoutEditingTheBattlefield() throws IOException {
+        game.setMapSettings(createMapSettingsFor(List.of("/" + BOARD_NAME)));
+        TWGameManager manager = spyWithoutNetwork();
+        manager.handlePacket(0, new Packet(PacketCommand.LOBBY_GENERATE_BOARD));
+        Board built = game.getBoard();
+        clearInvocations(manager);
+        var client = new Client("Browser", "localhost", 0) {
+            @Override
+            protected void send(Packet packet) {
+                manager.handlePacket(1, packet);
+            }
+
+            void receive(Packet packet) {
+                handlePacket(packet);
+            }
+        };
+        doAnswer(call -> {
+            client.receive(call.getArgument(1));
+            return null;
+        }).when(manager).send(eq(1), any());
+        client.sendLobbyBoardRefreshRequest();
+        assertFalse(client.getMapSettings().getBoardsAvailableVector().contains("/new-sheet.board2"));
+        client.getGame().setMapSettings(MapSettings.getInstance(client.getMapSettings()));
+        BoardFile.save(Board.createEmptyBoard(2, 2), temporaryBoardsDirectory.resolve("new-sheet.board2"));
+        BoardFile.save(Board.createEmptyBoard(7, 9), temporaryBoardsDirectory.resolve("new-size.board2"));
+        client.sendLobbyBoardRefreshRequest();
+
+        assertTrue(client.getMapSettings().getBoardsAvailableVector().contains("/new-sheet.board2"));
+        assertFalse(client.getMapSettings().getBoardsAvailableVector().contains("/new-size.board2"));
+        assertTrue(client.getAvailableMapSizes().contains(new BoardDimensions(7, 9)));
+        assertEquals(List.of("/" + BOARD_NAME), client.getMapSettings().getBoardsSelectedVector());
+        assertSame(built, game.getBoard());
+        verify(manager, never()).resetPlayersDone();
+        verify(manager, never()).send(any());
     }
 
     @Test

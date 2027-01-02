@@ -32,6 +32,7 @@ import megamek.common.planetaryConditions.PlanetaryConditions;
 import megamek.common.util.BoardUtilities;
 import megamek.common.util.fileUtils.MegaMekFile;
 import megamek.logging.MMLogger;
+import megamek.utilities.BoardClassifier;
 
 /**
  * The Swing-thread side of the lobby's map setup: it holds the {@link MapSetupForm}, runs the view's actions on it,
@@ -52,6 +53,7 @@ final class LobbyMapSetupController {
     private List<String> visibleBoards = List.of();
     private boolean browserPainting;
     private boolean libraryReading;
+    private boolean rescan;
     private Board generatedBoard;
     private @Nullable Runnable pendingPreview;
     private int generation;
@@ -196,6 +198,15 @@ final class LobbyMapSetupController {
         paintNextVisible();
     }
 
+    /** EDT: refresh local files, including overwritten sheets whose thumbnail keys have not changed. */
+    void refreshBoards() {
+        rescan = true;
+        form.refreshLibrary();
+        requested.clear();
+        send();
+        paintNextVisible();
+    }
+
     private void paintNextVisible() {
         if (disposed || browserPainting) {
             return;
@@ -267,9 +278,14 @@ final class LobbyMapSetupController {
             return;
         }
         libraryReading = true;
+        boolean invalidate = rescan;
+        rescan = false;
         Thread reader = new Thread(() -> {
             List<MapSetupForm.LibraryBoard> boards;
             try {
+                if (invalidate) {
+                    BoardClassifier.invalidate();
+                }
                 boards = MapSetupForm.readLibrary();
             } catch (RuntimeException failure) {
                 LOGGER.error(failure, "The map setup could not read the board library");
@@ -279,7 +295,10 @@ final class LobbyMapSetupController {
             SwingUtilities.invokeLater(() -> {
                 libraryReading = false;
                 if (!disposed) {
-                    form.library(read);
+                    // A refresh requested during this read supersedes its snapshot.
+                    if (!rescan) {
+                        form.library(read);
+                    }
                     send();
                 }
             });
@@ -366,9 +385,11 @@ final class LobbyMapSetupController {
                     settings.applyBoardOverrides(board, slot);
                 }
                 BufferedImage image = LobbyMapThumbnail.bake(board, List.of(), null, PICTURE_SIDE);
-                if (!disposed) {
-                    picture.accept(key, image);
-                }
+                SwingUtilities.invokeLater(() -> {
+                    if (!disposed) {
+                        picture.accept(key, image);
+                    }
+                });
             } catch (RuntimeException failure) {
                 LOGGER.warn(failure, "The map setup could not draw the board {}", file);
             }

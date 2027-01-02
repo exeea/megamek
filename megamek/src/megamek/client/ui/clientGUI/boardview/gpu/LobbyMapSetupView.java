@@ -83,10 +83,10 @@ final class LobbyMapSetupView {
     static final String KEY = "mapsetup";
 
     /** What the view asks of the window, besides the form's actions. */
-    enum Action { LOAD, SAVE, BOARD_EDITOR, RANDOM_MAP, CONDITIONS, HELP }
+    enum Action { LOAD, SAVE, REFRESH_BOARDS, RANDOM_MAP, CONDITIONS, HELP }
 
-    /** The browser's view mode and visible offsets when the full map preview replaces the lobby. */
-    record BrowserPosition(boolean thumbnails, float listY, float drawerY) { }
+    /** The browser state when the full map preview or editor replaces the lobby. */
+    record BrowserPosition(boolean thumbnails, float listY, float drawerY, List<Integer> slots, List<String> picks) { }
 
     /** The window's side of the view. */
     interface Host {
@@ -105,7 +105,7 @@ final class LobbyMapSetupView {
         /** Loads an EDT-owned map source and delivers it on the GPU thread; the view closes it. Null on failure. */
         void inspect(String board, Consumer<BoardSource> ready);
 
-        void preview(BrowserPosition position);
+        void openScene(LobbyBattlefieldController.Command command, BrowserPosition position);
 
         void run(Action action);
     }
@@ -146,6 +146,7 @@ final class LobbyMapSetupView {
     private final UiButton viewToggle;
     private final UiTip viewTip;
     private final Label boardCount;
+    private final UiButton refreshBoards;
     private final UiKit.TokenSearch search;
     private final Table list = new Table() {
         @Override
@@ -334,6 +335,8 @@ final class LobbyMapSetupView {
         boardCount = kit.typeLabel("", "small", "text.muted");
         boardCount.setEllipsis(true);
         browserHead.add(boardCount).left().padLeft(space("sm")).growX().minWidth(0);
+        refreshBoards = toolButton("button-quiet", null, "Lobby.map.refresh", "map-refresh", Action.REFRESH_BOARDS);
+        browserHead.add(refreshBoards).padLeft(space("sm"));
         drawer.add(browserHead).growX().padTop(space("lg")).row();
         search = kit.tokenSearch(Messages.getString("Lobby.map.search"), true);
         search.setName("map-search");
@@ -435,8 +438,10 @@ final class LobbyMapSetupView {
         load = footButton("button-quiet", null, "Lobby.battlefield.loadMapSetup", "map-load", Action.LOAD);
         save = footButton("button-quiet", null, "Lobby.battlefield.saveMapSetup", "map-save", Action.SAVE);
         tip(save, Messages.getString("ChatLounge.map.saveMapSetupTip"));
-        UiButton boardEditor = footButton("button-quiet", null, "Lobby.battlefield.boardEditor", "map-board-editor",
-              Action.BOARD_EDITOR);
+        UiButton boardEditor = kit.button("button-quiet" + UiTheme.COMPACT, null,
+              Messages.getString("Lobby.battlefield.boardEditor"), null);
+        boardEditor.setName("map-board-editor");
+        UiKit.onChange(boardEditor, () -> host.openScene(LobbyBattlefieldController.Command.BOARD_EDITOR, position()));
         Table files = new Table();
         files.add(load).padRight(space("xs"));
         files.add(save).padRight(space("xs"));
@@ -444,8 +449,7 @@ final class LobbyMapSetupView {
         preview3D = kit.button("button-secondary" + UiTheme.COMPACT, "cube",
               Messages.getString("Lobby.map.preview"), null);
         preview3D.setName("map-preview-3d");
-        UiKit.onChange(preview3D, () -> host.preview(new BrowserPosition(thumbnails, listScroll.getVisualScrollY(),
-              drawerScroll.getVisualScrollY())));
+        UiKit.onChange(preview3D, () -> host.openScene(LobbyBattlefieldController.Command.PREVIEW_3D, position()));
         generate = kit.button("button-primary" + UiTheme.COMPACT, "die",
               Messages.getString("Lobby.map.regenerate"), null);
         generate.setName("map-generate");
@@ -513,9 +517,16 @@ final class LobbyMapSetupView {
 
     // ---- Showing the setup ----
 
-    /** Called before the first picture so the entries are built in the same mode as before preview. */
+    private BrowserPosition position() {
+        return new BrowserPosition(thumbnails, listScroll.getVisualScrollY(), drawerScroll.getVisualScrollY(),
+              List.copyOf(slots), List.copyOf(picks));
+    }
+
+    /** Called before the first picture so the entries are built in the same mode as before leaving. */
     void restoreBrowser(BrowserPosition position) {
         thumbnails = position.thumbnails();
+        slots.addAll(position.slots());
+        picks.addAll(position.picks());
         restorePosition = position;
     }
 
@@ -583,14 +594,16 @@ final class LobbyMapSetupView {
         table.show(picture);
         showFilters(picture);
         boolean reading = picture.anySize() && (picture.library() != Library.READ);
-        if (!picture.boards().equals(listed) || (reading != listedReading)) {
+        if (first || !picture.boards().equals(listed) || (reading != listedReading)) {
             listed = picture.boards();
             listedReading = reading;
             picks.retainAll(listed.stream().map(Entry::name).toList());
             fillList();
         }
-        boardCount.setText(MessageFormat.format(Messages.getString("Lobby.map.boardCount"),
-              Math.max(0, listed.size() - (listed.isEmpty() || !listed.get(0).generated() ? 0 : 1))));
+        refreshBoards.setDisabled(picture.library() == Library.READING);
+        boardCount.setText(picture.library() == Library.READING ? Messages.getString("Lobby.map.filter.reading")
+              : MessageFormat.format(Messages.getString("Lobby.map.boardCount"),
+                    Math.max(0, listed.size() - (listed.isEmpty() || !listed.get(0).generated() ? 0 : 1))));
         fillInspector();
         showPicks();
     }

@@ -285,6 +285,7 @@ public final class MapSetupForm {
     private boolean customSize;
     private Filter filter = Filter.NONE;
     private boolean libraryWanted;
+    private boolean refreshingLibrary;
     /** The library by {@link #key}, in name order; null until read. */
     private @Nullable Map<String, LibraryBoard> library;
     /** The library's tags by {@link #key}, lowercase and joined as {@link #fileTags}. */
@@ -626,21 +627,28 @@ public final class MapSetupForm {
         libraryWanted = true;
     }
 
+    /** Keep the last snapshot (and the player's picks) visible while its replacement is read. */
+    public void refreshLibrary() {
+        refreshingLibrary = true;
+    }
+
     /** Whether the library is wanted and not yet read; the controller reads it off the Swing thread. */
     public boolean libraryDue() {
-        return libraryWanted && (library == null);
+        return refreshingLibrary || (libraryWanted && library == null);
     }
 
     public Library libraryState() {
-        if (library != null) {
-            return Library.READ;
+        if (libraryDue()) {
+            return Library.READING;
         }
-        return libraryWanted ? Library.READING : Library.UNREAD;
+        return library == null ? Library.UNREAD : Library.READ;
     }
 
     /** Takes the library {@link #readLibrary} read; the first of two boards of one name stays. */
     public void library(Collection<LibraryBoard> boards) {
         Map<String, LibraryBoard> read = new LinkedHashMap<>();
+        refreshingLibrary = false;
+        tags.clear();
         libraryTags.clear();
         boards.stream().sorted(Comparator.comparing(LibraryBoard::name)).forEach(board -> {
             if (read.putIfAbsent(key(board.name()), board) == null) {

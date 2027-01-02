@@ -36,6 +36,7 @@ import megamek.common.planetaryConditions.PlanetaryConditions;
 import megamek.common.units.Terrain;
 import megamek.common.units.Terrains;
 import megamek.common.util.BoardUtilities;
+import megamek.utilities.BoardClassifier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -70,6 +71,59 @@ class LobbyMapSetupControllerTest {
             });
         } finally {
             SwingUtilities.invokeAndWait(controller::dispose);
+        }
+    }
+
+    @Test
+    void refreshRereadsTheFilteredLibraryAndOverwrittenPictures(@TempDir Path directory) throws Exception {
+        var previous = Configuration.boardsDir();
+        Game game = new Game();
+        MapSettings settings = game.getMapSettings();
+        settings.setBoardSize(6, 5);
+        settings.setMapSize(1, 1);
+        settings.setBoardsSelectedVector(List.of("/lake.board2"));
+        var form = new MapSetupForm(game::getMapSettings, Set::of, mock(MapSetupForm.Commands.class),
+              MapSetupForm::fileTags, List::of);
+        var snapshots = new LinkedBlockingQueue<MapSetupForm.Picture>();
+        var images = new LinkedBlockingQueue<BufferedImage>();
+        var controller = new LobbyMapSetupController(form, () -> game, (setup, themes) -> {
+            if (setup.library() == MapSetupForm.Library.READ) {
+                snapshots.add(setup);
+            }
+        }, (key, image) -> images.add(image));
+        try {
+            Configuration.setBoardsDir(directory.toFile());
+            BoardClassifier.invalidate();
+            Board original = Board.createEmptyBoard(6, 5);
+            original.addTag("Coast");
+            BoardFile.save(original, directory.resolve("lake.board2"));
+            SwingUtilities.invokeAndWait(() -> controller.act(value -> {
+                value.search("lake");
+                value.filter(filter -> filter.withAnySize(true).withTag("Coast", true));
+            }));
+            var first = snapshots.poll(10, TimeUnit.SECONDS);
+            assertNotNull(first);
+            assertEquals(1, first.boards().size());
+            assertImage(original, images.poll(10, TimeUnit.SECONDS));
+
+            Board edited = Board.createEmptyBoard(6, 5);
+            edited.getHex(1, 1).addTerrain(new Terrain(Terrains.WATER, 2));
+            BoardFile.save(edited, directory.resolve("lake.board2"));
+            Board saved = Board.createEmptyBoard(8, 6);
+            saved.addTag("Coast");
+            BoardFile.save(saved, directory.resolve("lake-new.board2"));
+            SwingUtilities.invokeAndWait(controller::refreshBoards);
+            var fresh = snapshots.poll(10, TimeUnit.SECONDS);
+            assertNotNull(fresh);
+            assertEquals(first.filter(), fresh.filter());
+            assertEquals("lake", fresh.search());
+            assertEquals(List.of("/lake-new.board2"), fresh.boards().stream().map(MapSetupForm.Entry::name).toList());
+            assertEquals(first.slots(), fresh.slots());
+            assertImage(edited, images.poll(10, TimeUnit.SECONDS));
+        } finally {
+            SwingUtilities.invokeAndWait(controller::dispose);
+            Configuration.setBoardsDir(previous);
+            BoardClassifier.invalidate();
         }
     }
 
